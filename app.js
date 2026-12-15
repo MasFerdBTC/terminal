@@ -68,6 +68,7 @@ const elements = {
 ===================================================== */
 
 
+
 function initializeMatrix() {
   const canvas = elements.matrix;
   if (!canvas) return;
@@ -76,7 +77,7 @@ function initializeMatrix() {
   if (!ctx) return;
 
   const characters =
-    "01₿アイウエオカキクケコサシスセソABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&";
+    "01011010010101100110100101101010₿$#<>/{}[]();:=+-*";
 
   let fontSize = 15;
   let columns = 0;
@@ -106,10 +107,11 @@ function initializeMatrix() {
   }
 
   function drawMatrix() {
-    ctx.fillStyle = "rgba(2, 8, 6, 0.075)";
+    ctx.fillStyle = "rgba(2, 8, 6, 0.12)";
     ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
-    ctx.font = "bold " + fontSize + "px monospace";
+    ctx.font = "300 " + fontSize + "px monospace";
+    ctx.shadowBlur = 0;
 
     for (let i = 0; i < drops.length; i++) {
       const character = characters.charAt(
@@ -119,14 +121,9 @@ function initializeMatrix() {
       const x = i * fontSize;
       const y = drops[i] * fontSize;
 
-      const isBright = Math.random() > 0.965;
-
-      ctx.fillStyle = isBright
-        ? "#ffffff"
-        : "#38ff9c";
-
-      ctx.shadowBlur = isBright ? 16 : 9;
-      ctx.shadowColor = "#38ff9c";
+      ctx.fillStyle = Math.random() > 0.985
+        ? "#d7ffe8"
+        : "rgba(56, 255, 156, 0.72)";
 
       ctx.fillText(character, x, y);
 
@@ -139,8 +136,6 @@ function initializeMatrix() {
 
       drops[i]++;
     }
-
-    ctx.shadowBlur = 0;
   }
 
   resizeCanvas();
