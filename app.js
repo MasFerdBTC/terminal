@@ -1911,3 +1911,476 @@ function initializeTerminal() {
 }
 
 initializeTerminal();
+
+/* =====================================================
+   12. MEMPOOL MONITOR
+   CORE: MEMPOOL STATS + FEE ESTIMATES
+         + RECENT UNCONFIRMED TRANSACTIONS
+===================================================== */
+
+const MEMPOOL_REFRESH_INTERVAL = 20000;
+const MEMPOOL_RECENT_LIMIT = 10;
+
+let mempoolRefreshing = false;
+
+/* =====================================================
+   12A. CREATE MEMPOOL INTERFACE
+===================================================== */
+
+function initializeMempoolMonitor() {
+  if (document.getElementById("mempool-monitor")) return;
+
+  const panel = document.createElement("section");
+
+  panel.id = "mempool-monitor";
+
+  panel.style.cssText = `
+    margin: 30px 0;
+    padding: 20px;
+    background: rgba(2, 12, 8, 0.94);
+    border: 1px solid rgba(56,255,156,0.45);
+    color: #d7ffe9;
+    font-family: monospace;
+    overflow: hidden;
+  `;
+
+  const heading = document.createElement("h2");
+  heading.textContent = "MEMPOOL MONITOR";
+  heading.style.color = "#38ff9c";
+
+  const subtitle = document.createElement("p");
+  subtitle.textContent =
+    "BITCOIN MAINNET // UNCONFIRMED TRANSACTION ANALYTICS";
+
+  subtitle.style.cssText =
+    "font-size:12px;color:#8aa99a;";
+
+  const status = document.createElement("p");
+  status.id = "mempool-status";
+  status.textContent = "INITIALIZING...";
+  status.style.color = "#f7931a";
+
+  const metrics = document.createElement("div");
+  metrics.id = "mempool-metrics";
+
+  metrics.style.cssText = `
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
+    gap: 12px;
+    margin: 20px 0;
+  `;
+
+  const fees = document.createElement("div");
+  fees.id = "mempool-fees";
+
+  fees.style.cssText = `
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+    gap: 12px;
+    margin: 20px 0;
+  `;
+
+  const recentHeading = document.createElement("h3");
+  recentHeading.textContent = "RECENT UNCONFIRMED TRANSACTIONS";
+  recentHeading.style.color = "#38ff9c";
+
+  const recentNote = document.createElement("p");
+  recentNote.textContent =
+    "Latest transactions returned by the mempool API. This is a sample, not the complete mempool.";
+  recentNote.style.cssText =
+    "font-size:11px;color:#8aa99a;";
+
+  const recent = document.createElement("div");
+  recent.id = "mempool-recent";
+
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.textContent = "↻ REFRESH MEMPOOL";
+
+  refresh.style.cssText = `
+    padding: 10px 15px;
+    margin: 10px 0;
+    border: 1px solid #38ff9c;
+    background: #0b2419;
+    color: #38ff9c;
+    cursor: pointer;
+    font-family: monospace;
+  `;
+
+  refresh.addEventListener("click", loadMempoolData);
+
+  panel.appendChild(heading);
+  panel.appendChild(subtitle);
+  panel.appendChild(status);
+  panel.appendChild(refresh);
+  panel.appendChild(metrics);
+  panel.appendChild(document.createElement("hr"));
+  panel.appendChild(fees);
+  panel.appendChild(document.createElement("hr"));
+  panel.appendChild(recentHeading);
+  panel.appendChild(recentNote);
+  panel.appendChild(recent);
+
+  /*
+    Place the panel after the latest blocks section
+    when possible. Otherwise, insert it before search.
+  */
+
+  const blocksSection =
+    elements.blocksBody?.closest("section") ||
+    elements.blocksBody?.closest(".panel") ||
+    elements.blocksBody?.closest(".card") ||
+    elements.blocksBody?.parentElement?.parentElement;
+
+  if (blocksSection?.parentElement) {
+    blocksSection.insertAdjacentElement("afterend", panel);
+  } else if (elements.searchForm?.parentElement) {
+    elements.searchForm.parentElement.insertAdjacentElement(
+      "beforebegin",
+      panel
+    );
+  } else {
+    document.body.appendChild(panel);
+  }
+}
+
+/* =====================================================
+   12B. MEMPOOL UI HELPERS
+===================================================== */
+
+function createMempoolMetric(label, value) {
+  const card = document.createElement("div");
+
+  card.style.cssText = `
+    padding: 15px;
+    border: 1px solid rgba(56,255,156,0.25);
+    background: rgba(11,36,25,0.55);
+    min-width: 0;
+  `;
+
+  const title = document.createElement("p");
+  title.textContent = label;
+  title.style.cssText =
+    "font-size:11px;color:#8aa99a;margin:0 0 10px;";
+
+  const result = document.createElement("strong");
+  result.textContent = value;
+  result.style.cssText = `
+    display:block;
+    color:#38ff9c;
+    font-size:20px;
+    overflow-wrap:anywhere;
+  `;
+
+  card.appendChild(title);
+  card.appendChild(result);
+
+  return card;
+}
+
+function setMempoolStatus(message, color = "#38ff9c") {
+  const status = document.getElementById("mempool-status");
+
+  if (!status) return;
+
+  status.textContent = message;
+  status.style.color = color;
+}
+
+/* =====================================================
+   12C. MEMPOOL STATISTICS
+===================================================== */
+
+async function loadMempoolStats() {
+  return await apiJson("/mempool");
+}
+
+/* =====================================================
+   12D. FEE ESTIMATES
+===================================================== */
+
+async function loadMempoolFees() {
+  return await apiJson("/v1/fees/recommended");
+}
+
+/* =====================================================
+   12E. RECENT UNCONFIRMED TRANSACTIONS
+===================================================== */
+
+async function loadRecentMempoolTransactions() {
+  return await apiJson("/mempool/recent");
+}
+
+/* =====================================================
+   12F. RENDER MEMPOOL STATISTICS
+===================================================== */
+
+function renderMempoolStats(data) {
+  const container = document.getElementById("mempool-metrics");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  const count = Number(data.count);
+  const vsize = Number(data.vsize);
+
+  container.appendChild(
+    createMempoolMetric(
+      "UNCONFIRMED TRANSACTIONS",
+      Number.isFinite(count)
+        ? count.toLocaleString("en-US")
+        : "Unavailable"
+    )
+  );
+
+  container.appendChild(
+    createMempoolMetric(
+      "MEMPOOL VIRTUAL SIZE",
+      Number.isFinite(vsize)
+        ? (vsize / 1000000).toFixed(2) + " MB"
+        : "Unavailable"
+    )
+  );
+
+  container.appendChild(
+    createMempoolMetric(
+      "MEMPOOL VIRTUAL BYTES",
+      Number.isFinite(vsize)
+        ? vsize.toLocaleString("en-US") + " vB"
+        : "Unavailable"
+    )
+  );
+}
+
+/* =====================================================
+   12G. RENDER FEE ESTIMATES
+===================================================== */
+
+function renderMempoolFees(data) {
+  const container = document.getElementById("mempool-fees");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  const feeLevels = [
+    {
+      label: "HIGH PRIORITY",
+      key: "fastestFee",
+      description: "Next block target",
+      color: "#ff6464"
+    },
+    {
+      label: "MEDIUM PRIORITY",
+      key: "halfHourFee",
+      description: "Approximately 30 minutes",
+      color: "#f7931a"
+    },
+    {
+      label: "LOW PRIORITY",
+      key: "hourFee",
+      description: "Approximately 60 minutes",
+      color: "#38ff9c"
+    }
+  ];
+
+  feeLevels.forEach(level => {
+    const card = document.createElement("div");
+
+    card.style.cssText = `
+      padding: 15px;
+      border: 1px solid ${level.color};
+      background: rgba(11,36,25,0.45);
+    `;
+
+    const title = document.createElement("p");
+    title.textContent = level.label;
+    title.style.color = level.color;
+
+    const value = Number(data[level.key]);
+
+    const fee = document.createElement("strong");
+    fee.textContent = Number.isFinite(value)
+      ? value.toLocaleString("en-US") + " sat/vB"
+      : "Unavailable";
+
+    fee.style.cssText =
+      "display:block;font-size:20px;margin:10px 0;";
+
+    const description = document.createElement("small");
+    description.textContent = level.description;
+    description.style.color = "#8aa99a";
+
+    card.appendChild(title);
+    card.appendChild(fee);
+    card.appendChild(description);
+
+    container.appendChild(card);
+  });
+}
+
+/* =====================================================
+   12H. RENDER RECENT TRANSACTIONS
+===================================================== */
+
+function renderRecentMempoolTransactions(transactions) {
+  const container = document.getElementById("mempool-recent");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (!Array.isArray(transactions) || !transactions.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No recent unconfirmed transactions available.";
+    empty.style.color = "#8aa99a";
+
+    container.appendChild(empty);
+    return;
+  }
+
+  transactions
+    .slice(0, MEMPOOL_RECENT_LIMIT)
+    .forEach((tx, index) => {
+
+      const item = document.createElement("div");
+
+      item.style.cssText = `
+        padding: 12px;
+        margin: 10px 0;
+        border: 1px solid rgba(56,255,156,0.2);
+        background: rgba(11,36,25,0.3);
+        overflow-wrap: anywhere;
+      `;
+
+      const heading = document.createElement("p");
+      heading.textContent = "TRANSACTION #" + (index + 1);
+      heading.style.color = "#38ff9c";
+
+      const txid = document.createElement("p");
+      txid.textContent = "TXID: ";
+
+      const txButton = createTransactionButton(tx.txid);
+
+      txid.appendChild(txButton);
+
+      const fee = Number(tx.fee);
+      const vsize = Number(tx.vsize);
+      const value = Number(tx.value);
+
+      const feeRate =
+        Number.isFinite(fee) &&
+        Number.isFinite(vsize) &&
+        vsize > 0
+          ? fee / vsize
+          : null;
+
+      const feeLine = document.createElement("p");
+      feeLine.textContent =
+        "Fee Rate: " +
+        (feeRate === null
+          ? "Unavailable"
+          : feeRate.toFixed(2) + " sat/vB");
+
+      const sizeLine = document.createElement("p");
+      sizeLine.textContent =
+        "Virtual Size: " +
+        (Number.isFinite(vsize)
+          ? vsize.toLocaleString("en-US") + " vB"
+          : "Unavailable");
+
+      const valueLine = document.createElement("p");
+      valueLine.textContent =
+        "Transaction Value: " +
+        (Number.isFinite(value)
+          ? formatBTC(value)
+          : "Unavailable");
+
+      const status = document.createElement("p");
+      status.textContent = "Status: UNCONFIRMED";
+      status.style.color = "#f7931a";
+
+      item.appendChild(heading);
+      item.appendChild(txid);
+      item.appendChild(feeLine);
+      item.appendChild(sizeLine);
+      item.appendChild(valueLine);
+      item.appendChild(status);
+
+      container.appendChild(item);
+    });
+}
+
+/* =====================================================
+   12I. MEMPOOL DATA REFRESH
+===================================================== */
+
+async function loadMempoolData() {
+  if (mempoolRefreshing) return;
+
+  mempoolRefreshing = true;
+
+  setMempoolStatus(
+    "UPDATING MEMPOOL DATA...",
+    "#f7931a"
+  );
+
+  const results = await Promise.allSettled([
+    loadMempoolStats(),
+    loadMempoolFees(),
+    loadRecentMempoolTransactions()
+  ]);
+
+  let successCount = 0;
+
+  if (results[0].status === "fulfilled") {
+    renderMempoolStats(results[0].value);
+    successCount++;
+  } else {
+    console.error("Mempool stats error:", results[0].reason);
+  }
+
+  if (results[1].status === "fulfilled") {
+    renderMempoolFees(results[1].value);
+    successCount++;
+  } else {
+    console.error("Mempool fee error:", results[1].reason);
+  }
+
+  if (results[2].status === "fulfilled") {
+    renderRecentMempoolTransactions(results[2].value);
+    successCount++;
+  } else {
+    console.error("Mempool recent transactions error:", results[2].reason);
+  }
+
+  if (successCount === 3) {
+    setMempoolStatus(
+      "CONNECTED | MEMPOOL DATA LIVE",
+      "#38ff9c"
+    );
+  } else if (successCount > 0) {
+    setMempoolStatus(
+      "PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE",
+      "#f7931a"
+    );
+  } else {
+    setMempoolStatus(
+      "ERROR | UNABLE TO LOAD MEMPOOL DATA",
+      "#ff6464"
+    );
+  }
+
+  mempoolRefreshing = false;
+}
+
+/* =====================================================
+   12J. MEMPOOL INITIALIZATION
+===================================================== */
+
+initializeMempoolMonitor();
+
+loadMempoolData();
+
+window.setInterval(
+  loadMempoolData,
+  MEMPOOL_REFRESH_INTERVAL
+);
