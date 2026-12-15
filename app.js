@@ -12,8 +12,7 @@
 ===================================================== */
 
 const API_ENDPOINTS = [
-  "https://blockstream.info/api",
-  "https://mempool.space/api"
+  "https://masferd-btc-api.yeseetoy.workers.dev"
 ];
 
 const REFRESH_INTERVAL = 60000;
