@@ -67,6 +67,7 @@ const elements = {
    3. MATRIX DIGITAL RAIN
 ===================================================== */
 
+
 function initializeMatrix() {
   const canvas = elements.matrix;
   if (!canvas) return;
@@ -77,21 +78,27 @@ function initializeMatrix() {
   const characters =
     "01₿アイウエオカキクケコサシスセソABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&";
 
-  const fontSize = 15;
+  let fontSize = 15;
   let columns = 0;
   let drops = [];
 
   function resizeCanvas() {
+    const isMobile = window.innerWidth <= 760;
+
+    fontSize = isMobile ? 18 : 15;
+
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
     canvas.width = Math.floor(window.innerWidth * ratio);
     canvas.height = Math.floor(window.innerHeight * ratio);
+
     canvas.style.width = window.innerWidth + "px";
     canvas.style.height = window.innerHeight + "px";
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     columns = Math.ceil(window.innerWidth / fontSize);
+
     drops = Array.from(
       { length: columns },
       () => Math.random() * -100
@@ -99,10 +106,10 @@ function initializeMatrix() {
   }
 
   function drawMatrix() {
-    ctx.fillStyle = "rgba(2, 8, 6, 0.10)";
+    ctx.fillStyle = "rgba(2, 8, 6, 0.075)";
     ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
-    ctx.font = fontSize + "px monospace";
+    ctx.font = "bold " + fontSize + "px monospace";
 
     for (let i = 0; i < drops.length; i++) {
       const character = characters.charAt(
@@ -112,9 +119,14 @@ function initializeMatrix() {
       const x = i * fontSize;
       const y = drops[i] * fontSize;
 
-      ctx.fillStyle = Math.random() > 0.97
+      const isBright = Math.random() > 0.965;
+
+      ctx.fillStyle = isBright
         ? "#ffffff"
-        : "#16d879";
+        : "#38ff9c";
+
+      ctx.shadowBlur = isBright ? 16 : 9;
+      ctx.shadowColor = "#38ff9c";
 
       ctx.fillText(character, x, y);
 
@@ -127,12 +139,17 @@ function initializeMatrix() {
 
       drops[i]++;
     }
+
+    ctx.shadowBlur = 0;
   }
 
   resizeCanvas();
+
   window.addEventListener("resize", resizeCanvas);
+
   window.setInterval(drawMatrix, 45);
 }
+
 
 /* =====================================================
    4. API REQUEST SYSTEM
