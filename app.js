@@ -16,6 +16,7 @@ const API_ENDPOINTS = [
 ];
 
 const REFRESH_INTERVAL = 60000;
+const API_TIMEOUT = 30000;
 
 let activeApi = API_ENDPOINTS[0];
 let currentHeight = null;
@@ -132,7 +133,7 @@ async function requestFromApi(path, apiBase) {
 
   const timeout = window.setTimeout(
     () => controller.abort(),
-    12000
+    API_TIMEOUT
   );
 
   try {
@@ -146,12 +147,17 @@ async function requestFromApi(path, apiBase) {
     });
 
     if (!response.ok) {
-      throw new Error(
-        "HTTP " + response.status
-      );
+      throw new Error("HTTP " + response.status);
     }
 
     return await response.text();
+
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("API request timed out.");
+    }
+
+    throw error;
 
   } finally {
     window.clearTimeout(timeout);
@@ -232,7 +238,6 @@ async function loadBlockchainData() {
 
   try {
     const heightText = await apiRequest("/blocks/tip/height");
-
     const height = Number(heightText.trim());
 
     if (!Number.isSafeInteger(height) || height < 0) {
@@ -282,7 +287,7 @@ async function loadBlockchainData() {
 
     if (elements.blocksBody) {
       elements.blocksBody.innerHTML =
-        '<tr><td colspan="3" class="empty-state">' +
+        '<tr><td colspan="4" class="empty-state">' +
         "Unable to load blockchain data. Please try again." +
         "</td></tr>";
     }
@@ -305,7 +310,7 @@ function renderLatestBlocks(blocks) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
 
-    cell.colSpan = 3;
+    cell.colSpan = 4;
     cell.className = "empty-state";
     cell.textContent = "No block data available.";
 
@@ -318,10 +323,8 @@ function renderLatestBlocks(blocks) {
   blocks.slice(0, 10).forEach(block => {
     const row = document.createElement("tr");
 
+    // HEIGHT
     const heightCell = document.createElement("td");
-    const hashCell = document.createElement("td");
-    const timeCell = document.createElement("td");
-
     const heightButton = document.createElement("button");
 
     heightButton.type = "button";
@@ -343,17 +346,30 @@ function renderLatestBlocks(blocks) {
 
     heightCell.appendChild(heightButton);
 
+    // BLOCK HASH
+    const hashCell = document.createElement("td");
     hashCell.textContent = block.id || "Unavailable";
 
-    const date = new Date(block.timestamp * 1000);
+    // TIME
+    const timeCell = document.createElement("td");
+    const date = new Date(Number(block.timestamp) * 1000);
 
     timeCell.textContent = Number.isFinite(date.getTime())
       ? date.toLocaleString()
       : "Unavailable";
 
+    // TX COUNT
+    const txCell = document.createElement("td");
+    txCell.textContent =
+      Number.isFinite(Number(block.tx_count))
+        ? Number(block.tx_count).toLocaleString("en-US")
+        : "Unavailable";
+
+    // ADD FOUR COLUMNS
     row.appendChild(heightCell);
     row.appendChild(hashCell);
     row.appendChild(timeCell);
+    row.appendChild(txCell);
 
     elements.blocksBody.appendChild(row);
   });
@@ -389,16 +405,12 @@ async function searchBlockchain(query) {
 
     displaySearchResult(result);
 
-    showSearchStatus(
-      "Search completed | " + activeApi
-    );
+    showSearchStatus("Search completed | " + activeApi);
 
   } catch (error) {
     console.error("Search error:", error);
 
-    showSearchStatus(
-      "Search failed: " + error.message
-    );
+    showSearchStatus("Search failed: " + error.message);
   }
 }
 
@@ -420,9 +432,7 @@ async function searchBlockHeight(height) {
 }
 
 async function searchTransaction(txid) {
-  const transaction = await apiJson(
-    "/tx/" + txid
-  );
+  const transaction = await apiJson("/tx/" + txid);
 
   return {
     type: "TRANSACTION",
@@ -483,7 +493,6 @@ function displaySearchResult(result) {
   container.replaceChildren();
 
   const heading = document.createElement("h3");
-
   heading.textContent = "SEARCH RESULT // " + result.type;
 
   container.appendChild(heading);
@@ -493,11 +502,16 @@ function displaySearchResult(result) {
   if (result.type === "BLOCK") {
     addResultRow(container, "Block Height", data.height);
     addResultRow(container, "Block Hash", data.id);
-    addResultRow(container, "Timestamp", new Date(
-      data.timestamp * 1000
-    ).toLocaleString());
+
+    addResultRow(
+      container,
+      "Timestamp",
+      new Date(data.timestamp * 1000).toLocaleString()
+    );
+
     addResultRow(container, "Transactions", data.tx_count);
     addResultRow(container, "Size", data.size + " bytes");
+    addResultRow(container, "Weight", data.weight);
     addResultRow(container, "Previous Block", data.previousblockhash);
 
   } else if (result.type === "TRANSACTION") {
@@ -506,9 +520,12 @@ function displaySearchResult(result) {
     addResultRow(container, "Locktime", data.locktime);
     addResultRow(container, "Size", data.size + " bytes");
     addResultRow(container, "Weight", data.weight);
-    addResultRow(container, "Confirmed", data.status?.confirmed
-      ? "YES"
-      : "NO");
+
+    addResultRow(
+      container,
+      "Confirmed",
+      data.status?.confirmed ? "YES" : "NO"
+    );
 
     if (data.status?.confirmed) {
       addResultRow(
@@ -555,9 +572,7 @@ if (elements.searchForm) {
   elements.searchForm.addEventListener("submit", event => {
     event.preventDefault();
 
-    searchBlockchain(
-      elements.searchInput.value
-    );
+    searchBlockchain(elements.searchInput.value);
   });
 }
 
