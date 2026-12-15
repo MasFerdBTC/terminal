@@ -1160,15 +1160,67 @@ input:focus-visible {
   }
 }
 
+
 /* =====================================================
-   MASFERDBITCOIN - MOBILE BOTTOM NAVIGATION
+   MASFERDBITCOIN RESPONSIVE NAVIGATION
 ===================================================== */
+
+/* DESKTOP NAVIGATION */
+
+.desktop-navigation {
+  position: sticky;
+  top: 65px;
+  z-index: 19;
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  padding: 12px 20px;
+
+  background: rgba(2, 8, 6, 0.96);
+  border-bottom: 1px solid rgba(56, 255, 156, 0.2);
+
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.desktop-navigation a {
+  padding: 9px 19px;
+
+  border: 1px solid transparent;
+  border-radius: 5px;
+
+  color: #81978a;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+
+  transition: all 0.2s ease;
+}
+
+.desktop-navigation a:hover {
+  color: #38ff9c;
+  border-color: rgba(56, 255, 156, 0.3);
+  background: rgba(56, 255, 156, 0.07);
+}
+
+/* BOTTOM NAVIGATION */
 
 .mobile-bottom-nav {
   display: none;
 }
 
+/* TABLET AND MOBILE */
+
 @media (max-width: 760px) {
+
+  .desktop-navigation {
+    display: none;
+  }
 
   body {
     padding-bottom: 85px;
@@ -1189,12 +1241,9 @@ input:focus-visible {
     padding-bottom: calc(9px + env(safe-area-inset-bottom));
 
     background: rgba(2, 8, 6, 0.97);
-
     border-top: 1px solid rgba(56, 255, 156, 0.35);
 
-    box-shadow:
-      0 -5px 25px rgba(0, 0, 0, 0.45),
-      0 0 15px rgba(56, 255, 156, 0.08);
+    box-shadow: 0 -5px 25px rgba(0, 0, 0, 0.45);
 
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -1216,8 +1265,6 @@ input:focus-visible {
     font-size: 8px;
     font-weight: 700;
     letter-spacing: 0.3px;
-
-    transition: color 0.2s ease;
   }
 
   .mobile-nav-item .nav-icon {
@@ -1226,22 +1273,25 @@ input:focus-visible {
     color: #38ff9c;
   }
 
-  .mobile-nav-item:active,
+  .mobile-nav-item:hover,
   .mobile-nav-item:focus {
     color: #38ff9c;
   }
 
-  html {
-    scroll-behavior: smooth;
-    scroll-padding-top: 20px;
-  }
+}
 
-  #explorer,
-  #halving-radar,
-  #blocks,
-  #about,
-  #mempool-monitor {
-    scroll-margin-top: 20px;
-  }
+/* SCROLL TARGET POSITION */
 
+html {
+  scroll-padding-top: 90px;
+  scroll-behavior: smooth;
+}
+
+#top,
+#explorer,
+#halving-radar,
+#blocks,
+#about,
+#mempool-monitor {
+  scroll-margin-top: 90px;
 }
