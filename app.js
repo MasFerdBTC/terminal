@@ -3,7 +3,7 @@
    MASFERDBITCOIN TERMINAL
    FILE: app.js
    CORE: MATRIX + BITCOIN BLOCKCHAIN API
-   VERSION: ADVANCED TRANSACTION DETAILS
+   VERSION: ENHANCED ADDRESS DETAILS
 ===================================================== */
 
 "use strict";
@@ -18,10 +18,16 @@ const API_ENDPOINTS = [
 
 const REFRESH_INTERVAL = 60000;
 const API_TIMEOUT = 30000;
+const ADDRESS_TX_LIMIT = 25;
 
 let activeApi = API_ENDPOINTS[0];
 let currentHeight = null;
 let isRefreshing = false;
+
+let currentAddress = null;
+let currentAddressHistory = [];
+let currentAddressHasMore = false;
+let currentAddressLoading = false;
 
 /* =====================================================
    2. DOM ELEMENTS
@@ -436,16 +442,158 @@ async function searchTransaction(txid) {
   };
 }
 
+/* =====================================================
+   8A. ADDRESS SEARCH + TRANSACTION HISTORY
+===================================================== */
+
 async function searchAddress(address) {
+  const encodedAddress = encodeURIComponent(address);
+
   const data = await apiJson(
-    "/address/" + encodeURIComponent(address)
+    "/address/" + encodedAddress
   );
+
+  let history = [];
+  let historyError = null;
+
+  try {
+    history = await apiJson(
+      "/address/" + encodedAddress + "/txs"
+    );
+
+    if (!Array.isArray(history)) {
+      throw new Error("Invalid address transaction history.");
+    }
+
+  } catch (error) {
+    console.error("Address history error:", error);
+    historyError = error.message;
+  }
+
+  currentAddress = address;
+  currentAddressHistory = history;
+  currentAddressHasMore =
+    history.length >= ADDRESS_TX_LIMIT;
 
   return {
     type: "ADDRESS",
     data: data,
-    address: address
+    address: address,
+    history: history,
+    historyError: historyError
   };
+}
+
+/* =====================================================
+   8B. LOAD MORE ADDRESS TRANSACTIONS
+===================================================== */
+
+async function loadMoreAddressTransactions(button) {
+  if (
+    currentAddressLoading ||
+    !currentAddress ||
+    !currentAddressHistory.length
+  ) {
+    return;
+  }
+
+  const lastTransaction =
+    currentAddressHistory[currentAddressHistory.length - 1];
+
+  if (!lastTransaction?.txid) return;
+
+  currentAddressLoading = true;
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "LOADING...";
+  }
+
+  try {
+    const path =
+      "/address/" +
+      encodeURIComponent(currentAddress) +
+      "/txs/chain/" +
+      encodeURIComponent(lastTransaction.txid);
+
+    const transactions = await apiJson(path);
+
+    if (!Array.isArray(transactions)) {
+      throw new Error("Invalid transaction response.");
+    }
+
+    const existingIds = new Set(
+      currentAddressHistory.map(tx => tx.txid)
+    );
+
+    const newTransactions = transactions.filter(
+      tx => tx.txid && !existingIds.has(tx.txid)
+    );
+
+    currentAddressHistory = [
+      ...currentAddressHistory,
+      ...newTransactions
+    ];
+
+    currentAddressHasMore =
+      transactions.length >= ADDRESS_TX_LIMIT;
+
+    const historyContainer =
+      elements.searchResult?.querySelector(
+        "#address-history-list"
+      );
+
+    if (historyContainer) {
+      newTransactions.forEach((tx, index) => {
+        const item = createAddressTransactionItem(
+          tx,
+          currentAddressHistory.length -
+          newTransactions.length +
+          index +
+          1
+        );
+
+        historyContainer.appendChild(item);
+      });
+    }
+
+    const count = elements.searchResult?.querySelector(
+      "#address-history-count"
+    );
+
+    if (count) {
+      count.textContent =
+        currentAddressHistory.length.toLocaleString("en-US");
+    }
+
+    if (button) {
+      if (currentAddressHasMore && newTransactions.length) {
+        button.disabled = false;
+        button.textContent = "LOAD MORE TRANSACTIONS";
+      } else {
+        button.remove();
+      }
+    }
+
+    if (!newTransactions.length && button) {
+      button.remove();
+    }
+
+  } catch (error) {
+    console.error("Load more transactions error:", error);
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "RETRY LOADING";
+    }
+
+    showSearchStatus(
+      "Unable to load more transactions: " + error.message
+    );
+
+  } finally {
+    currentAddressLoading = false;
+  }
 }
 
 /* =====================================================
@@ -507,7 +655,228 @@ function addResultRow(container, label, value) {
 }
 
 /* =====================================================
-   9C. ADVANCED SEARCH RESULT RENDERER
+   9C. TRANSACTION STATUS
+===================================================== */
+
+function getTransactionStatus(tx) {
+  if (tx.status?.confirmed) {
+    return "CONFIRMED";
+  }
+
+  return "UNCONFIRMED / MEMPOOL";
+}
+
+/* =====================================================
+   9D. ADDRESS TRANSACTION ITEM
+===================================================== */
+
+function createAddressTransactionItem(tx, index) {
+  const item = document.createElement("div");
+
+  item.style.border = "1px solid rgba(56,255,156,0.25)";
+  item.style.padding = "12px";
+  item.style.margin = "10px 0";
+  item.style.overflowWrap = "anywhere";
+
+  const title = document.createElement("p");
+
+  const label = document.createElement("strong");
+  label.textContent = "TRANSACTION #" + index;
+
+  title.appendChild(label);
+  item.appendChild(title);
+
+  const txidLabel = document.createElement("p");
+  txidLabel.textContent = "TXID: ";
+
+  const txidButton = document.createElement("button");
+
+  txidButton.type = "button";
+  txidButton.textContent = tx.txid || "Unavailable";
+  txidButton.style.background = "transparent";
+  txidButton.style.border = "none";
+  txidButton.style.padding = "0";
+  txidButton.style.color = "#38ff9c";
+  txidButton.style.cursor = "pointer";
+  txidButton.style.textAlign = "left";
+  txidButton.style.overflowWrap = "anywhere";
+
+  txidButton.addEventListener("click", () => {
+    if (!tx.txid) return;
+
+    if (elements.searchInput) {
+      elements.searchInput.value = tx.txid;
+    }
+
+    searchBlockchain(tx.txid);
+  });
+
+  txidLabel.appendChild(txidButton);
+  item.appendChild(txidLabel);
+
+  const confirmed = Boolean(tx.status?.confirmed);
+
+  const status = document.createElement("p");
+  status.textContent =
+    "Status: " + getTransactionStatus(tx);
+
+  status.style.color = confirmed
+    ? "#38ff9c"
+    : "#f7931a";
+
+  item.appendChild(status);
+
+  if (confirmed) {
+    const blockHeight = document.createElement("p");
+
+    blockHeight.textContent =
+      "Block Height: " +
+      Number(tx.status.block_height).toLocaleString("en-US");
+
+    item.appendChild(blockHeight);
+  }
+
+  const time = document.createElement("p");
+
+  if (confirmed && tx.status.block_time) {
+    time.textContent =
+      "Block Time: " +
+      new Date(
+        tx.status.block_time * 1000
+      ).toLocaleString();
+  } else {
+    time.textContent = "Block Time: Pending confirmation";
+  }
+
+  item.appendChild(time);
+
+  const inputs = Array.isArray(tx.vin) ? tx.vin : [];
+  const outputs = Array.isArray(tx.vout) ? tx.vout : [];
+
+  const received = outputs.reduce((sum, output) => {
+    if (
+      output.scriptpubkey_address === currentAddress
+    ) {
+      return sum + Number(output.value || 0);
+    }
+
+    return sum;
+  }, 0);
+
+  const spent = inputs.reduce((sum, input) => {
+    if (
+      input.prevout?.scriptpubkey_address === currentAddress
+    ) {
+      return sum + Number(input.prevout.value || 0);
+    }
+
+    return sum;
+  }, 0);
+
+  const netValue = received - spent;
+
+  const net = document.createElement("p");
+
+  net.textContent =
+    "Net Value: " +
+    (netValue > 0 ? "+" : "") +
+    formatBTC(netValue);
+
+  net.style.color = netValue >= 0
+    ? "#38ff9c"
+    : "#ff6464";
+
+  item.appendChild(net);
+
+  const fee = document.createElement("p");
+
+  fee.textContent =
+    "Transaction Fee: " +
+    (
+      tx.fee == null
+        ? "Unavailable"
+        : formatBTC(tx.fee)
+    );
+
+  item.appendChild(fee);
+
+  return item;
+}
+
+/* =====================================================
+   9E. ADDRESS HISTORY RENDERER
+===================================================== */
+
+function renderAddressHistory(container, result) {
+  const heading = document.createElement("h4");
+
+  heading.textContent = "ADDRESS TRANSACTION HISTORY";
+
+  container.appendChild(heading);
+
+  const count = document.createElement("p");
+
+  count.id = "address-history-count";
+  count.textContent =
+    currentAddressHistory.length.toLocaleString("en-US");
+
+  container.appendChild(count);
+
+  const historyList = document.createElement("div");
+
+  historyList.id = "address-history-list";
+
+  container.appendChild(historyList);
+
+  if (result.historyError) {
+    addResultRow(
+      container,
+      "History Status",
+      "Unable to retrieve history: " + result.historyError
+    );
+
+    return;
+  }
+
+  if (!result.history || !result.history.length) {
+    addResultRow(
+      container,
+      "History",
+      "No transaction history returned by API."
+    );
+
+    return;
+  }
+
+  result.history.forEach((tx, index) => {
+    historyList.appendChild(
+      createAddressTransactionItem(tx, index + 1)
+    );
+  });
+
+  if (result.history.length >= ADDRESS_TX_LIMIT) {
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.textContent = "LOAD MORE TRANSACTIONS";
+
+    button.style.margin = "12px 0";
+    button.style.padding = "10px 16px";
+    button.style.background = "#0b2419";
+    button.style.border = "1px solid #38ff9c";
+    button.style.color = "#38ff9c";
+    button.style.cursor = "pointer";
+
+    button.addEventListener("click", () => {
+      loadMoreAddressTransactions(button);
+    });
+
+    container.appendChild(button);
+  }
+}
+
+/* =====================================================
+   9F. ADVANCED SEARCH RESULT RENDERER
 ===================================================== */
 
 function displaySearchResult(result) {
@@ -568,9 +937,10 @@ function displaySearchResult(result) {
 
     const fee = Number(data.fee);
     const weight = Number(data.weight);
+
     const virtualSize = Number.isFinite(weight)
-  ? Math.ceil(weight / 4)
-  : null;
+      ? Math.ceil(weight / 4)
+      : null;
 
     const feeRate =
       Number.isFinite(fee) &&
@@ -591,20 +961,11 @@ function displaySearchResult(result) {
       "Virtual Size",
       virtualSize === null
         ? "Unavailable"
-        : Math.ceil(virtualSize) + " vB"
+        : virtualSize + " vB"
     );
 
-    addResultRow(
-      container,
-      "Input Count",
-      inputs.length
-    );
-
-    addResultRow(
-      container,
-      "Output Count",
-      outputs.length
-    );
+    addResultRow(container, "Input Count", inputs.length);
+    addResultRow(container, "Output Count", outputs.length);
 
     addResultRow(
       container,
@@ -665,14 +1026,12 @@ function displaySearchResult(result) {
         container,
         "Block Time",
         data.status.block_time
-          ? new Date(data.status.block_time * 1000).toLocaleString()
+          ? new Date(
+              data.status.block_time * 1000
+            ).toLocaleString()
           : "Unavailable"
       );
     }
-
-    /* ================================================
-       TRANSACTION INPUTS
-    ================================================ */
 
     const inputHeading = document.createElement("h4");
     inputHeading.textContent = "TRANSACTION INPUTS";
@@ -725,10 +1084,6 @@ function displaySearchResult(result) {
       );
     }
 
-    /* ================================================
-       TRANSACTION OUTPUTS
-    ================================================ */
-
     const outputHeading = document.createElement("h4");
     outputHeading.textContent = "TRANSACTION OUTPUTS";
 
@@ -770,7 +1125,7 @@ function displaySearchResult(result) {
   }
 
   /* ================================================
-     BITCOIN ADDRESS DETAILS
+     ENHANCED BITCOIN ADDRESS DETAILS
   ================================================ */
 
   else if (result.type === "ADDRESS") {
@@ -850,6 +1205,8 @@ function displaySearchResult(result) {
       "Unconfirmed Transactions",
       data.mempool_stats?.tx_count
     );
+
+    renderAddressHistory(container, result);
   }
 }
 
