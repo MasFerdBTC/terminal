@@ -117,14 +117,22 @@ a:hover {
    MATRIX BACKGROUND
 ===================================================== */
 
+
+/* =====================================================
+   MATRIX BACKGROUND - BRIGHT NEON
+===================================================== */
+
 #matrix {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: 0;
-  opacity: 0.20;
+
+  opacity: 0.48;
   pointer-events: none;
+
+  filter: brightness(1.5) contrast(1.25);
 }
 
 .scanlines {
@@ -132,13 +140,33 @@ a:hover {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  opacity: 0.045;
+
+  opacity: 0.025;
+
   background: repeating-linear-gradient(
     to bottom,
     transparent 0px,
     transparent 3px,
-    rgba(0, 0, 0, 0.5) 4px
+    rgba(0, 0, 0, 0.4) 4px
   );
+}
+
+/* MOBILE - MATRIX LEBIH TERANG */
+
+@media (max-width: 760px) {
+  #matrix {
+    opacity: 0.65;
+    filter: brightness(1.8) contrast(1.3);
+  }
+}
+
+/* SMALL MOBILE */
+
+@media (max-width: 480px) {
+  #matrix {
+    opacity: 0.75;
+    filter: brightness(2) contrast(1.4);
+  }
 }
 
 /* =====================================================
