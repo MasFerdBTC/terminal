@@ -3,7 +3,8 @@
    MASFERDBITCOIN TERMINAL
    FILE: app.js
    CORE: MATRIX + BITCOIN BLOCKCHAIN API
-   VERSION: BLOCK ANALYTICS + BLOCK INSPECTOR + ADDRESS HISTORY
+   VERSION: WEIGHTED BLOCK ANALYTICS + BLOCK INSPECTOR
+            + ADDRESS HISTORY
 ===================================================== */
 
 "use strict";
@@ -42,21 +43,16 @@ let currentBlockLoading = false;
 
 const elements = {
   matrix: document.getElementById("matrix"),
-
   blockHeight: document.getElementById("block-height"),
   blockHash: document.getElementById("block-hash"),
-
   apiStatus: document.getElementById("api-status"),
   apiDetail: document.getElementById("api-detail"),
-
   blocksBody: document.getElementById("blocks-body"),
   refreshButton: document.getElementById("refresh-button"),
-
   searchForm: document.getElementById("search-form"),
   searchInput: document.getElementById("search-input"),
   searchStatus: document.getElementById("search-status"),
   searchResult: document.getElementById("search-result"),
-
   currentYear: document.getElementById("current-year")
 };
 
@@ -66,18 +62,15 @@ const elements = {
 
 function initializeMatrix() {
   const canvas = elements.matrix;
-
   if (!canvas) return;
 
   const ctx = canvas.getContext("2d");
-
   if (!ctx) return;
 
   const characters =
     "01₿アイウエオカキクケコサシスセソABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&";
 
   const fontSize = 15;
-
   let columns = 0;
   let drops = [];
 
@@ -86,14 +79,12 @@ function initializeMatrix() {
 
     canvas.width = Math.floor(window.innerWidth * ratio);
     canvas.height = Math.floor(window.innerHeight * ratio);
-
     canvas.style.width = window.innerWidth + "px";
     canvas.style.height = window.innerHeight + "px";
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     columns = Math.ceil(window.innerWidth / fontSize);
-
     drops = Array.from(
       { length: columns },
       () => Math.random() * -100
@@ -132,9 +123,7 @@ function initializeMatrix() {
   }
 
   resizeCanvas();
-
   window.addEventListener("resize", resizeCanvas);
-
   window.setInterval(drawMatrix, 45);
 }
 
@@ -189,9 +178,7 @@ async function apiRequest(path) {
   for (const apiBase of endpoints) {
     try {
       const result = await requestFromApi(path, apiBase);
-
       activeApi = apiBase;
-
       return result;
 
     } catch (error) {
@@ -338,7 +325,6 @@ function renderLatestBlocks(blocks) {
 
     row.appendChild(cell);
     elements.blocksBody.appendChild(row);
-
     return;
   }
 
@@ -414,21 +400,17 @@ async function searchBlockchain(query) {
 
     if (/^\d+$/.test(value)) {
       result = await searchBlockHeight(value);
-
     } else if (/^[a-fA-F0-9]{64}$/.test(value)) {
       result = await searchTransaction(value);
-
     } else {
       result = await searchAddress(value);
     }
 
     displaySearchResult(result);
-
     showSearchStatus("Search completed | " + activeApi);
 
   } catch (error) {
     console.error("Search error:", error);
-
     showSearchStatus("Search failed: " + error.message);
   }
 }
@@ -588,16 +570,17 @@ async function loadMoreBlockTransactions(button) {
       });
     }
 
-    const count = elements.searchResult?.querySelector(
-      "#block-loaded-count"
+    // Update only the loaded transaction number.
+    // Keep the total transaction label intact.
+    const loadedCount = elements.searchResult?.querySelector(
+      "#block-loaded-count-value"
     );
 
-    if (count) {
-      count.textContent =
+    if (loadedCount) {
+      loadedCount.textContent =
         currentBlockTransactions.length.toLocaleString("en-US");
     }
 
-    // Update analytics after new transactions are added.
     updateBlockAnalytics();
 
     if (button) {
@@ -745,12 +728,12 @@ async function loadMoreAddressTransactions(button) {
 
     if (historyContainer) {
       newTransactions.forEach((tx, index) => {
-        const item = createAddressTransactionItem(
-          tx,
-          startIndex + index + 1
+        historyContainer.appendChild(
+          createAddressTransactionItem(
+            tx,
+            startIndex + index + 1
+          )
         );
-
-        historyContainer.appendChild(item);
       });
     }
 
@@ -857,16 +840,13 @@ function addResultRow(container, label, value) {
 
   row.appendChild(strong);
   row.appendChild(text);
-
   container.appendChild(row);
 }
 
 function getTransactionStatus(tx) {
-  if (tx.status?.confirmed) {
-    return "CONFIRMED";
-  }
-
-  return "UNCONFIRMED / MEMPOOL";
+  return tx.status?.confirmed
+    ? "CONFIRMED"
+    : "UNCONFIRMED / MEMPOOL";
 }
 
 /* =====================================================
@@ -972,10 +952,9 @@ function createBlockTransactionItem(tx, index) {
   item.style.overflowWrap = "anywhere";
 
   const title = document.createElement("p");
-
   const strong = document.createElement("strong");
-  strong.textContent = "TRANSACTION #" + index;
 
+  strong.textContent = "TRANSACTION #" + index;
   title.appendChild(strong);
   item.appendChild(title);
 
@@ -992,7 +971,11 @@ function createBlockTransactionItem(tx, index) {
   const outputs = Array.isArray(tx.vout) ? tx.vout : [];
 
   const totalOutput = outputs.reduce((sum, output) => {
-    return sum + Number(output.value || 0);
+    const value = Number(output.value);
+
+    return sum + (
+      Number.isFinite(value) && value >= 0 ? value : 0
+    );
   }, 0);
 
   const isCoinbase = inputs.some(input => input.is_coinbase);
@@ -1003,23 +986,9 @@ function createBlockTransactionItem(tx, index) {
     isCoinbase ? "COINBASE" : "STANDARD"
   );
 
-  addResultRow(
-    item,
-    "Inputs",
-    inputs.length
-  );
-
-  addResultRow(
-    item,
-    "Outputs",
-    outputs.length
-  );
-
-  addResultRow(
-    item,
-    "Total Output",
-    formatBTC(totalOutput)
-  );
+  addResultRow(item, "Inputs", inputs.length);
+  addResultRow(item, "Outputs", outputs.length);
+  addResultRow(item, "Total Output", formatBTC(totalOutput));
 
   addResultRow(
     item,
@@ -1048,17 +1017,14 @@ function renderBlockAnalytics(container) {
 
   const heading = document.createElement("h4");
   heading.textContent = "BLOCK TRANSACTION ANALYTICS";
-
   panel.appendChild(heading);
 
   const scope = document.createElement("p");
   scope.id = "block-analytics-scope";
-
   panel.appendChild(scope);
 
   const metrics = document.createElement("div");
   metrics.id = "block-analytics-metrics";
-
   panel.appendChild(metrics);
 
   container.appendChild(panel);
@@ -1068,7 +1034,6 @@ function renderBlockAnalytics(container) {
 
 function updateBlockAnalytics() {
   const panel = document.getElementById("block-analytics");
-
   if (!panel) return;
 
   const metrics = panel.querySelector(
@@ -1107,14 +1072,17 @@ function updateBlockAnalytics() {
   let totalOutput = 0;
   let totalStandardOutput = 0;
   let totalFees = 0;
+
   let totalSize = 0;
   let totalWeight = 0;
-  let totalFeeRate = 0;
+
+  // Fee-rate numerator and denominator use matching transactions.
+  let feeForRate = 0;
+  let totalFeeVirtualSize = 0;
 
   let feeCount = 0;
   let sizeCount = 0;
   let weightCount = 0;
-  let feeRateCount = 0;
   let standardCount = 0;
 
   let largestTransaction = null;
@@ -1133,61 +1101,79 @@ function updateBlockAnalytics() {
       input => input.is_coinbase
     );
 
-    const outputValue = outputs.reduce(
-      (sum, output) => {
-        return sum + Number(output.value || 0);
-      },
-      0
-    );
+    const outputValue = outputs.reduce((sum, output) => {
+      const value = Number(output.value);
 
+      if (!Number.isFinite(value) || value < 0) {
+        return sum;
+      }
+
+      return sum + value;
+    }, 0);
+
+    // Total output includes coinbase and standard transactions.
     totalOutput += outputValue;
 
-    if (!isCoinbase) {
-      standardCount++;
-      totalStandardOutput += outputValue;
-
-      if (
-        tx.fee != null &&
-        Number.isFinite(Number(tx.fee))
-      ) {
-        totalFees += Number(tx.fee);
-        feeCount++;
-      }
-
-      const weight = Number(tx.weight);
-
-      if (Number.isFinite(weight) && weight > 0) {
-        const virtualSize = Math.ceil(weight / 4);
-
-        totalWeight += weight;
-        weightCount++;
-
-        if (
-          virtualSize > 0 &&
-          tx.fee != null &&
-          Number.isFinite(Number(tx.fee))
-        ) {
-          totalFeeRate += Number(tx.fee) / virtualSize;
-          feeRateCount++;
-        }
-      }
-
-      const size = Number(tx.size);
-
-      if (Number.isFinite(size) && size > 0) {
-        totalSize += size;
-        sizeCount++;
-      }
-    }
-
+    // Largest transaction is selected from all loaded transactions.
     if (outputValue > largestOutput) {
       largestOutput = outputValue;
 
       largestTransaction = {
-        txid: tx.txid,
+        txid: tx.txid || null,
         value: outputValue,
         coinbase: isCoinbase
       };
+    }
+
+    // Coinbase is excluded from standard transaction metrics.
+    if (isCoinbase) return;
+
+    standardCount++;
+    totalStandardOutput += outputValue;
+
+    const fee = Number(tx.fee);
+    const validFee =
+      tx.fee != null &&
+      Number.isFinite(fee) &&
+      fee >= 0;
+
+    if (validFee) {
+      totalFees += fee;
+      feeCount++;
+    }
+
+    const weight = Number(tx.weight);
+    const validWeight =
+      tx.weight != null &&
+      Number.isFinite(weight) &&
+      weight > 0;
+
+    if (validWeight) {
+      totalWeight += weight;
+      weightCount++;
+    }
+
+    const size = Number(tx.size);
+    const validSize =
+      tx.size != null &&
+      Number.isFinite(size) &&
+      size > 0;
+
+    if (validSize) {
+      totalSize += size;
+      sizeCount++;
+    }
+
+    // Weighted fee rate:
+    // Sum of fees for transactions with valid fee and weight
+    // divided by the sum of their virtual sizes.
+    if (validFee && validWeight) {
+      const virtualSize = Math.ceil(weight / 4);
+
+      if (virtualSize > 0) {
+        feeForRate += fee;
+        totalFeeVirtualSize += virtualSize;
+      }
     }
   });
 
@@ -1206,7 +1192,7 @@ function updateBlockAnalytics() {
   addResultRow(
     metrics,
     "Total Transaction Fees",
-    feeCount
+    feeCount > 0
       ? formatBTC(totalFees)
       : "Unavailable"
   );
@@ -1214,23 +1200,28 @@ function updateBlockAnalytics() {
   addResultRow(
     metrics,
     "Average Fee / Transaction",
-    feeCount
+    feeCount > 0
       ? formatBTC(totalFees / feeCount)
       : "Unavailable"
   );
 
+  const averageFeeRate =
+    totalFeeVirtualSize > 0
+      ? feeForRate / totalFeeVirtualSize
+      : null;
+
   addResultRow(
     metrics,
     "Average Fee Rate",
-    feeRateCount
-      ? (totalFeeRate / feeRateCount).toFixed(2) + " sat/vB"
+    averageFeeRate !== null
+      ? averageFeeRate.toFixed(2) + " sat/vB"
       : "Unavailable"
   );
 
   addResultRow(
     metrics,
     "Average Transaction Size",
-    sizeCount
+    sizeCount > 0
       ? (totalSize / sizeCount).toFixed(2) + " bytes"
       : "Unavailable"
   );
@@ -1238,7 +1229,7 @@ function updateBlockAnalytics() {
   addResultRow(
     metrics,
     "Average Transaction Weight",
-    weightCount
+    weightCount > 0
       ? (totalWeight / weightCount).toFixed(2) + " WU"
       : "Unavailable"
   );
@@ -1271,9 +1262,15 @@ function updateBlockAnalytics() {
 
     txidRow.appendChild(label);
 
-    txidRow.appendChild(
-      createTransactionButton(largestTransaction.txid)
-    );
+    if (largestTransaction.txid) {
+      txidRow.appendChild(
+        createTransactionButton(largestTransaction.txid)
+      );
+    } else {
+      const unavailable = document.createElement("span");
+      unavailable.textContent = "Unavailable";
+      txidRow.appendChild(unavailable);
+    }
 
     metrics.appendChild(txidRow);
   }
@@ -1285,37 +1282,37 @@ function updateBlockAnalytics() {
 
 function renderBlockTransactions(container, result) {
   const heading = document.createElement("h4");
-
   heading.textContent = "BLOCK TRANSACTIONS";
-
   container.appendChild(heading);
 
   const total = Number(result.data.tx_count || 0);
 
   const count = document.createElement("p");
-
   count.id = "block-loaded-count";
-  count.textContent =
+
+  // Separate loaded count from total label.
+  // Pagination updates the first span only.
+  const loadedLabel = document.createElement("span");
+  loadedLabel.id = "block-loaded-count-value";
+  loadedLabel.textContent =
     currentBlockTransactions.length.toLocaleString("en-US");
 
   const totalLabel = document.createElement("span");
-
+  totalLabel.id = "block-total-count-label";
   totalLabel.textContent =
     " / " + total.toLocaleString("en-US") + " transactions loaded";
 
+  count.appendChild(loadedLabel);
   count.appendChild(totalLabel);
-
   container.appendChild(count);
 
   const totalData = document.createElement("span");
-
   totalData.id = "block-total-transactions";
   totalData.dataset.total = String(total);
   totalData.hidden = true;
-
   container.appendChild(totalData);
 
-  // Analytics is rendered after total transaction metadata exists.
+  // Total metadata must exist before analytics runs.
   renderBlockAnalytics(container);
 
   if (result.transactionError) {
@@ -1340,9 +1337,7 @@ function renderBlockTransactions(container, result) {
   }
 
   const list = document.createElement("div");
-
   list.id = "block-transaction-list";
-
   container.appendChild(list);
 
   result.transactions.forEach((tx, index) => {
@@ -1358,7 +1353,6 @@ function renderBlockTransactions(container, result) {
     );
 
     button.style.marginTop = "12px";
-
     container.appendChild(button);
   }
 }
@@ -1376,10 +1370,9 @@ function createAddressTransactionItem(tx, index) {
   item.style.overflowWrap = "anywhere";
 
   const title = document.createElement("p");
-
   const label = document.createElement("strong");
-  label.textContent = "TRANSACTION #" + index;
 
+  label.textContent = "TRANSACTION #" + index;
   title.appendChild(label);
   item.appendChild(title);
 
@@ -1393,7 +1386,6 @@ function createAddressTransactionItem(tx, index) {
   item.appendChild(txidLabel);
 
   const confirmed = Boolean(tx.status?.confirmed);
-
   const status = document.createElement("p");
 
   status.textContent =
@@ -1425,10 +1417,12 @@ function createAddressTransactionItem(tx, index) {
   const outputs = Array.isArray(tx.vout) ? tx.vout : [];
 
   const received = outputs.reduce((sum, output) => {
-    if (
-      output.scriptpubkey_address === currentAddress
-    ) {
-      return sum + Number(output.value || 0);
+    if (output.scriptpubkey_address === currentAddress) {
+      const value = Number(output.value);
+
+      return sum + (
+        Number.isFinite(value) && value >= 0 ? value : 0
+      );
     }
 
     return sum;
@@ -1438,14 +1432,17 @@ function createAddressTransactionItem(tx, index) {
     if (
       input.prevout?.scriptpubkey_address === currentAddress
     ) {
-      return sum + Number(input.prevout.value || 0);
+      const value = Number(input.prevout.value);
+
+      return sum + (
+        Number.isFinite(value) && value >= 0 ? value : 0
+      );
     }
 
     return sum;
   }, 0);
 
   const netValue = received - spent;
-
   const net = document.createElement("p");
 
   net.textContent =
@@ -1476,13 +1473,10 @@ function createAddressTransactionItem(tx, index) {
 
 function renderAddressHistory(container, result) {
   const heading = document.createElement("h4");
-
   heading.textContent = "ADDRESS TRANSACTION HISTORY";
-
   container.appendChild(heading);
 
   const count = document.createElement("p");
-
   count.id = "address-history-count";
   count.textContent =
     currentAddressHistory.length.toLocaleString("en-US");
@@ -1490,9 +1484,7 @@ function renderAddressHistory(container, result) {
   container.appendChild(count);
 
   const historyList = document.createElement("div");
-
   historyList.id = "address-history-list";
-
   container.appendChild(historyList);
 
   if (result.historyError) {
@@ -1528,7 +1520,6 @@ function renderAddressHistory(container, result) {
     );
 
     button.style.marginTop = "12px";
-
     container.appendChild(button);
   }
 }
@@ -1543,23 +1534,9 @@ function renderBlockInspector(container, result) {
   const height = Number(data.height);
   const tip = Number(currentHeight);
 
-  addResultRow(
-    container,
-    "Block Height",
-    formatNumber(height)
-  );
-
-  addResultRow(
-    container,
-    "Block Hash",
-    result.hash || data.id
-  );
-
-  addResultRow(
-    container,
-    "Timestamp",
-    formatDate(data.timestamp)
-  );
+  addResultRow(container, "Block Height", formatNumber(height));
+  addResultRow(container, "Block Hash", result.hash || data.id);
+  addResultRow(container, "Timestamp", formatDate(data.timestamp));
 
   addResultRow(
     container,
@@ -1591,35 +1568,11 @@ function renderBlockInspector(container, result) {
       : formatNumber(data.weight) + " WU"
   );
 
-  addResultRow(
-    container,
-    "Version",
-    data.version
-  );
-
-  addResultRow(
-    container,
-    "Merkle Root",
-    data.merkle_root
-  );
-
-  addResultRow(
-    container,
-    "Previous Block Hash",
-    data.previousblockhash
-  );
-
-  addResultRow(
-    container,
-    "Median Time",
-    formatDate(data.mediantime)
-  );
-
-  addResultRow(
-    container,
-    "Bits",
-    data.bits
-  );
+  addResultRow(container, "Version", data.version);
+  addResultRow(container, "Merkle Root", data.merkle_root);
+  addResultRow(container, "Previous Block Hash", data.previousblockhash);
+  addResultRow(container, "Median Time", formatDate(data.mediantime));
+  addResultRow(container, "Bits", data.bits);
 
   addResultRow(
     container,
@@ -1638,7 +1591,6 @@ function renderBlockInspector(container, result) {
   );
 
   renderBlockNavigation(container, result);
-
   renderBlockTransactions(container, result);
 }
 
@@ -1651,11 +1603,19 @@ function renderTransactionInspector(container, data) {
   const outputs = Array.isArray(data.vout) ? data.vout : [];
 
   const totalInput = inputs.reduce((sum, input) => {
-    return sum + Number(input.prevout?.value || 0);
+    const value = Number(input.prevout?.value);
+
+    return sum + (
+      Number.isFinite(value) && value >= 0 ? value : 0
+    );
   }, 0);
 
   const totalOutput = outputs.reduce((sum, output) => {
-    return sum + Number(output.value || 0);
+    const value = Number(output.value);
+
+    return sum + (
+      Number.isFinite(value) && value >= 0 ? value : 0
+    );
   }, 0);
 
   const isCoinbase = inputs.some(input => input.is_coinbase);
@@ -1663,13 +1623,21 @@ function renderTransactionInspector(container, data) {
   const fee = Number(data.fee);
   const weight = Number(data.weight);
 
-  const virtualSize = Number.isFinite(weight)
-    ? Math.ceil(weight / 4)
-    : null;
+  const validFee =
+    data.fee != null &&
+    Number.isFinite(fee) &&
+    fee >= 0;
+
+  const virtualSize =
+    data.weight != null &&
+    Number.isFinite(weight) &&
+    weight > 0
+      ? Math.ceil(weight / 4)
+      : null;
 
   const feeRate =
-    Number.isFinite(fee) &&
-    Number.isFinite(virtualSize) &&
+    validFee &&
+    virtualSize !== null &&
     virtualSize > 0
       ? fee / virtualSize
       : null;
@@ -1719,18 +1687,16 @@ function renderTransactionInspector(container, data) {
       : formatBTC(totalInput)
   );
 
-  addResultRow(
-    container,
-    "Total Output",
-    formatBTC(totalOutput)
-  );
+  addResultRow(container, "Total Output", formatBTC(totalOutput));
 
   addResultRow(
     container,
     "Transaction Fee",
     isCoinbase
       ? "Not applicable (coinbase)"
-      : formatBTC(fee)
+      : validFee
+        ? formatBTC(fee)
+        : "Unavailable"
   );
 
   addResultRow(
@@ -1750,28 +1716,13 @@ function renderTransactionInspector(container, data) {
   );
 
   if (data.status?.confirmed) {
-    addResultRow(
-      container,
-      "Block Height",
-      data.status.block_height
-    );
-
-    addResultRow(
-      container,
-      "Block Hash",
-      data.status.block_hash
-    );
-
-    addResultRow(
-      container,
-      "Block Time",
-      formatDate(data.status.block_time)
-    );
+    addResultRow(container, "Block Height", data.status.block_height);
+    addResultRow(container, "Block Hash", data.status.block_hash);
+    addResultRow(container, "Block Time", formatDate(data.status.block_time));
   }
 
   const inputHeading = document.createElement("h4");
   inputHeading.textContent = "TRANSACTION INPUTS";
-
   container.appendChild(inputHeading);
 
   if (!inputs.length) {
@@ -1782,12 +1733,7 @@ function renderTransactionInspector(container, data) {
     const number = index + 1;
 
     if (input.is_coinbase) {
-      addResultRow(
-        container,
-        "Input #" + number,
-        "COINBASE"
-      );
-
+      addResultRow(container, "Input #" + number, "COINBASE");
       return;
     }
 
@@ -1813,16 +1759,11 @@ function renderTransactionInspector(container, data) {
   });
 
   if (inputs.length > 10) {
-    addResultRow(
-      container,
-      "Additional Inputs",
-      inputs.length - 10
-    );
+    addResultRow(container, "Additional Inputs", inputs.length - 10);
   }
 
   const outputHeading = document.createElement("h4");
   outputHeading.textContent = "TRANSACTION OUTPUTS";
-
   container.appendChild(outputHeading);
 
   if (!outputs.length) {
@@ -1852,11 +1793,7 @@ function renderTransactionInspector(container, data) {
   });
 
   if (outputs.length > 10) {
-    addResultRow(
-      container,
-      "Additional Outputs",
-      outputs.length - 10
-    );
+    addResultRow(container, "Additional Outputs", outputs.length - 10);
   }
 }
 
@@ -1889,48 +1826,13 @@ function renderAddressInspector(container, result) {
     confirmedBalance + unconfirmedBalance;
 
   addResultRow(container, "Address", result.address);
-
-  addResultRow(
-    container,
-    "Confirmed Received",
-    formatBTC(confirmedReceived)
-  );
-
-  addResultRow(
-    container,
-    "Confirmed Sent",
-    formatBTC(confirmedSent)
-  );
-
-  addResultRow(
-    container,
-    "Confirmed Balance",
-    formatBTC(confirmedBalance)
-  );
-
-  addResultRow(
-    container,
-    "Unconfirmed Received",
-    formatBTC(unconfirmedReceived)
-  );
-
-  addResultRow(
-    container,
-    "Unconfirmed Sent",
-    formatBTC(unconfirmedSent)
-  );
-
-  addResultRow(
-    container,
-    "Unconfirmed Balance",
-    formatBTC(unconfirmedBalance)
-  );
-
-  addResultRow(
-    container,
-    "Current Balance",
-    formatBTC(currentBalance)
-  );
+  addResultRow(container, "Confirmed Received", formatBTC(confirmedReceived));
+  addResultRow(container, "Confirmed Sent", formatBTC(confirmedSent));
+  addResultRow(container, "Confirmed Balance", formatBTC(confirmedBalance));
+  addResultRow(container, "Unconfirmed Received", formatBTC(unconfirmedReceived));
+  addResultRow(container, "Unconfirmed Sent", formatBTC(unconfirmedSent));
+  addResultRow(container, "Unconfirmed Balance", formatBTC(unconfirmedBalance));
+  addResultRow(container, "Current Balance", formatBTC(currentBalance));
 
   addResultRow(
     container,
@@ -1953,7 +1855,6 @@ function renderAddressInspector(container, result) {
 
 function displaySearchResult(result) {
   const container = elements.searchResult;
-
   if (!container) return;
 
   container.hidden = false;
@@ -1961,17 +1862,13 @@ function displaySearchResult(result) {
   container.replaceChildren();
 
   const heading = document.createElement("h3");
-
   heading.textContent = "SEARCH RESULT // " + result.type;
-
   container.appendChild(heading);
 
   if (result.type === "BLOCK") {
     renderBlockInspector(container, result);
-
   } else if (result.type === "TRANSACTION") {
     renderTransactionInspector(container, result.data);
-
   } else if (result.type === "ADDRESS") {
     renderAddressInspector(container, result);
   }
@@ -1984,7 +1881,6 @@ function displaySearchResult(result) {
 if (elements.searchForm) {
   elements.searchForm.addEventListener("submit", event => {
     event.preventDefault();
-
     searchBlockchain(elements.searchInput.value);
   });
 }
