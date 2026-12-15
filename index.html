@@ -1,0 +1,263 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#020806">
+
+<title>MASFERDBITCOIN // Bitcoin Terminal</title>
+
+<meta name="description" content="Masferd Bitcoin Terminal - Bitcoin Blockchain Explorer. Don't Trust. Verify.">
+
+<link rel="stylesheet" href="style.css">
+
+<script src="app.js" defer></script>
+</head>
+
+<body>
+
+<!-- MATRIX BACKGROUND -->
+<canvas id="matrix"></canvas>
+<div class="scanlines"></div>
+
+<!-- HEADER -->
+<header class="topbar">
+
+    <a href="#" class="brand">
+        <span class="bitcoin-symbol">₿</span>
+        MASFERDBITCOIN
+        <span class="brand-terminal">// TERMINAL</span>
+    </a>
+
+    <div class="network-indicator">
+        <span class="pulse"></span>
+        BITCOIN MAINNET
+    </div>
+
+</header>
+
+
+<main class="container">
+
+    <!-- HERO SECTION -->
+    <section class="hero">
+
+        <div class="terminal-command">
+            <span class="orange">root@masferdbitcoin</span>:~$ ./bitcoin-explorer
+        </div>
+
+        <h1>
+            DON'T TRUST.<br>
+            <span>VERIFY.</span>
+        </h1>
+
+        <p class="hero-description">
+            Jelajahi blockchain Bitcoin secara langsung.
+            Periksa blok, transaksi, dan alamat Bitcoin
+            menggunakan data publik.
+        </p>
+
+    </section>
+
+
+    <!-- BLOCKCHAIN EXPLORER -->
+    <section class="terminal-panel" id="explorer">
+
+        <div class="panel-header">
+
+            <h2>
+                <span class="orange">&gt;_</span>
+                BLOCKCHAIN EXPLORER
+            </h2>
+
+            <span class="live-label">LIVE QUERY</span>
+
+        </div>
+
+        <form id="search-form">
+
+            <input
+                type="text"
+                id="search-input"
+                placeholder="Masukkan Block Height / TXID / Bitcoin Address..."
+                autocomplete="off"
+                spellcheck="false"
+                required
+            >
+
+            <button type="submit">
+                EXECUTE ↗
+            </button>
+
+        </form>
+
+        <p class="search-hint">
+            Cari berdasarkan tinggi blok, Transaction ID,
+            atau alamat Bitcoin.
+        </p>
+
+        <div id="search-status" class="search-status" aria-live="polite">
+            Menunggu input...
+        </div>
+
+        <div id="search-result" class="search-result" hidden></div>
+
+    </section>
+
+
+    <!-- NETWORK DASHBOARD -->
+    <section class="network-section" id="network">
+
+        <div class="section-heading">
+
+            <div>
+                <p class="eyebrow">NETWORK STATUS / 01</p>
+                <h2>BITCOIN NETWORK</h2>
+            </div>
+
+            <span class="live-label">
+                <span class="pulse"></span>
+                DATA LIVE
+            </span>
+
+        </div>
+
+
+        <div class="stats-grid">
+
+            <article class="stat-card">
+
+                <span class="stat-label">BLOCK HEIGHT</span>
+
+                <strong id="block-height">—</strong>
+
+                <small>Blok terakhir yang diketahui</small>
+
+            </article>
+
+
+            <article class="stat-card">
+
+                <span class="stat-label">LATEST BLOCK HASH</span>
+
+                <strong id="block-hash" class="hash-value">—</strong>
+
+                <small>Identitas blok terbaru</small>
+
+            </article>
+
+
+            <article class="stat-card">
+
+                <span class="stat-label">API CONNECTION</span>
+
+                <strong id="api-status">CONNECTING</strong>
+
+                <small id="api-detail">
+                    Menghubungkan ke sumber data...
+                </small>
+
+            </article>
+
+        </div>
+
+    </section>
+
+
+    <!-- LATEST BLOCKS -->
+    <section class="blocks-section">
+
+        <div class="section-heading">
+
+            <div>
+                <p class="eyebrow">BLOCK FEED / 02</p>
+                <h2>LATEST BLOCKS</h2>
+            </div>
+
+            <button id="refresh-button" type="button" class="refresh-button">
+                ↻ REFRESH
+            </button>
+
+        </div>
+
+
+        <div class="table-container">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>HEIGHT</th>
+                        <th>BLOCK HASH</th>
+                        <th>TIME</th>
+                        <th>TX COUNT</th>
+                    </tr>
+                </thead>
+
+                <tbody id="blocks-body">
+
+                    <tr>
+                        <td colspan="4" class="empty-state">
+                            Mengambil data blockchain...
+                        </td>
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <p class="data-source">
+            Data blockchain disediakan oleh Blockstream Esplora API.
+        </p>
+
+    </section>
+
+
+    <!-- ABOUT -->
+    <section class="about-section" id="about">
+
+        <p class="eyebrow">PROJECT INFORMATION / 03</p>
+
+        <h2>YOUR WINDOW INTO BITCOIN.</h2>
+
+        <p>
+            Masferd Bitcoin Terminal merupakan proyek edukasi
+            dan eksplorasi jaringan Bitcoin.
+            Pelajari bagaimana blok, transaksi, dan alamat
+            tercatat dalam blockchain.
+        </p>
+
+        <div class="security-notice">
+
+            <span class="orange">SECURITY NOTICE //</span>
+
+            Jangan pernah memasukkan Seed Phrase,
+            Private Key, atau password wallet
+            ke dalam website ini.
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<!-- FOOTER -->
+<footer class="footer">
+
+    <span>
+        © <span id="current-year">2026</span>
+        MASFERDBITCOIN
+    </span>
+
+    <span>
+        LEARN · VERIFY · UNDERSTAND
+    </span>
+
+</footer>
+
+</body>
+</html>
