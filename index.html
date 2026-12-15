@@ -15,16 +15,16 @@
 <script src="app.js" defer></script>
 </head>
 
-<body>
+<body id="top">
 
 <!-- MATRIX BACKGROUND -->
 <canvas id="matrix"></canvas>
 <div class="scanlines"></div>
 
 <!-- HEADER -->
-<header class="topbar">
+<header class="topbar" id="home">
 
-    <a href="#" class="brand">
+    <a href="#top" class="brand">
         <span class="bitcoin-symbol">₿</span>
         MASFERDBITCOIN
         <span class="brand-terminal">// TERMINAL</span>
@@ -165,68 +165,69 @@
     </section>
 
 
-<!-- BITCOIN HALVING RADAR -->
-<section class="halving-panel" id="halving-radar">
+    <!-- BITCOIN HALVING RADAR -->
+    <section class="halving-panel" id="halving-radar">
 
-  <div class="halving-header">
-    <div>
-      <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
-      <h2>BITCOIN HALVING RADAR</h2>
-    </div>
-    <span id="halving-status">INITIALIZING...</span>
-  </div>
+        <div class="halving-header">
+            <div>
+                <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
+                <h2>BITCOIN HALVING RADAR</h2>
+            </div>
+            <span id="halving-status">INITIALIZING...</span>
+        </div>
 
-  <div class="halving-main">
-    <span class="halving-label">NEXT HALVING BLOCK</span>
-    <strong id="halving-target">1,050,000</strong>
-    <span class="halving-subtitle">
-      Bitcoin block subsidy reduction
-    </span>
-  </div>
+        <div class="halving-main">
+            <span class="halving-label">NEXT HALVING BLOCK</span>
+            <strong id="halving-target">1,050,000</strong>
+            <span class="halving-subtitle">
+                Bitcoin block subsidy reduction
+            </span>
+        </div>
 
-  <div class="halving-progress-track">
-    <div id="halving-progress-bar"></div>
-  </div>
+        <div class="halving-progress-track">
+            <div id="halving-progress-bar"></div>
+        </div>
 
-  <div class="halving-stats">
-    <div>
-      <span>CURRENT BLOCK</span>
-      <strong id="halving-current">—</strong>
-    </div>
-    <div>
-      <span>BLOCKS REMAINING</span>
-      <strong id="halving-remaining">—</strong>
-    </div>
-    <div>
-      <span>COMPLETION</span>
-      <strong id="halving-percent">—</strong>
-    </div>
-    <div>
-      <span>ESTIMATED TIME</span>
-      <strong id="halving-time">—</strong>
-    </div>
-  </div>
+        <div class="halving-stats">
+            <div>
+                <span>CURRENT BLOCK</span>
+                <strong id="halving-current">—</strong>
+            </div>
+            <div>
+                <span>BLOCKS REMAINING</span>
+                <strong id="halving-remaining">—</strong>
+            </div>
+            <div>
+                <span>COMPLETION</span>
+                <strong id="halving-percent">—</strong>
+            </div>
+            <div>
+                <span>ESTIMATED TIME</span>
+                <strong id="halving-time">—</strong>
+            </div>
+        </div>
 
-  <div class="halving-footer">
-    <div>
-      <span>NEXT BLOCK SUBSIDY</span>
-      <strong>1.5625 BTC</strong>
-    </div>
-    <div>
-      <span>HALVING INTERVAL</span>
-      <strong>210,000 BLOCKS</strong>
-    </div>
-  </div>
+        <div class="halving-footer">
+            <div>
+                <span>NEXT BLOCK SUBSIDY</span>
+                <strong>1.5625 BTC</strong>
+            </div>
+            <div>
+                <span>HALVING INTERVAL</span>
+                <strong>210,000 BLOCKS</strong>
+            </div>
+        </div>
 
-  <p class="halving-note">
-    Estimasi waktu menggunakan rata-rata 10 menit per blok.
-    Bukan prediksi tanggal yang pasti.
-  </p>
+        <p class="halving-note">
+            Estimasi waktu menggunakan rata-rata 10 menit per blok.
+            Bukan prediksi tanggal yang pasti.
+        </p>
 
-</section>
+    </section>
+
 
     <!-- LATEST BLOCKS -->
-    <section class="blocks-section">
+    <section class="blocks-section" id="blocks">
 
         <div class="section-heading">
 
@@ -303,6 +304,42 @@
     </section>
 
 </main>
+
+
+<!-- MOBILE BOTTOM NAVIGATION -->
+<nav class="mobile-bottom-nav" aria-label="Main navigation">
+
+    <a href="#top" class="mobile-nav-item">
+        <span class="nav-icon">⌂</span>
+        <span>HOME</span>
+    </a>
+
+    <a href="#explorer" class="mobile-nav-item">
+        <span class="nav-icon">⌕</span>
+        <span>EXPLORER</span>
+    </a>
+
+    <a href="#halving-radar" class="mobile-nav-item">
+        <span class="nav-icon">◷</span>
+        <span>HALVING</span>
+    </a>
+
+    <a href="#blocks" class="mobile-nav-item">
+        <span class="nav-icon">▦</span>
+        <span>BLOCKS</span>
+    </a>
+
+    <a href="#mempool-monitor" class="mobile-nav-item">
+        <span class="nav-icon">▤</span>
+        <span>MEMPOOL</span>
+    </a>
+
+    <a href="#about" class="mobile-nav-item">
+        <span class="nav-icon">ⓘ</span>
+        <span>ABOUT</span>
+    </a>
+
+</nav>
 
 
 <!-- FOOTER -->
