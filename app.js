@@ -3,7 +3,7 @@
    MASFERDBITCOIN TERMINAL
    FILE: app.js
    CORE: MATRIX + BITCOIN BLOCKCHAIN API
-   VERSION: ENHANCED ADDRESS DETAILS
+   VERSION: BLOCK INSPECTOR + ADDRESS HISTORY
 ===================================================== */
 
 "use strict";
@@ -19,6 +19,7 @@ const API_ENDPOINTS = [
 const REFRESH_INTERVAL = 60000;
 const API_TIMEOUT = 30000;
 const ADDRESS_TX_LIMIT = 25;
+const BLOCK_TX_LIMIT = 25;
 
 let activeApi = API_ENDPOINTS[0];
 let currentHeight = null;
@@ -28,6 +29,12 @@ let currentAddress = null;
 let currentAddressHistory = [];
 let currentAddressHasMore = false;
 let currentAddressLoading = false;
+
+let currentBlockHash = null;
+let currentBlockHeight = null;
+let currentBlockTransactions = [];
+let currentBlockHasMore = false;
+let currentBlockLoading = false;
 
 /* =====================================================
    2. DOM ELEMENTS
@@ -293,10 +300,18 @@ async function loadBlockchainData() {
     );
 
     if (elements.blocksBody) {
-      elements.blocksBody.innerHTML =
-        '<tr><td colspan="4" class="empty-state">' +
-        "Unable to load blockchain data. Please try again." +
-        "</td></tr>";
+      elements.blocksBody.replaceChildren();
+
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+
+      cell.colSpan = 4;
+      cell.className = "empty-state";
+      cell.textContent =
+        "Unable to load blockchain data. Please try again.";
+
+      row.appendChild(cell);
+      elements.blocksBody.appendChild(row);
     }
 
   } finally {
@@ -382,12 +397,14 @@ function renderLatestBlocks(blocks) {
 ===================================================== */
 
 async function searchBlockchain(query) {
-  const value = query.trim();
+  const value = String(query).trim();
 
   if (!value) {
     showSearchStatus("Enter a block height, TXID, or address.");
     return;
   }
+
+  resetExplorerState();
 
   showSearchStatus("Searching Bitcoin Mainnet...");
   clearSearchResult();
@@ -416,9 +433,32 @@ async function searchBlockchain(query) {
   }
 }
 
+function resetExplorerState() {
+  currentAddress = null;
+  currentAddressHistory = [];
+  currentAddressHasMore = false;
+  currentAddressLoading = false;
+
+  currentBlockHash = null;
+  currentBlockHeight = null;
+  currentBlockTransactions = [];
+  currentBlockHasMore = false;
+  currentBlockLoading = false;
+}
+
+/* =====================================================
+   8A. BLOCK SEARCH
+===================================================== */
+
 async function searchBlockHeight(height) {
+  const blockHeight = Number(height);
+
+  if (!Number.isSafeInteger(blockHeight) || blockHeight < 0) {
+    throw new Error("Invalid block height.");
+  }
+
   const hash = (await apiRequest(
-    "/block-height/" + height
+    "/block-height/" + blockHeight
   )).trim();
 
   if (!/^[a-fA-F0-9]{64}$/.test(hash)) {
@@ -427,11 +467,165 @@ async function searchBlockHeight(height) {
 
   const block = await apiJson("/block/" + hash);
 
+  let transactions = [];
+  let transactionError = null;
+
+  try {
+    transactions = await apiJson(
+      "/block/" + hash + "/txs"
+    );
+
+    if (!Array.isArray(transactions)) {
+      throw new Error("Invalid block transaction response.");
+    }
+
+  } catch (error) {
+    console.error("Block transactions error:", error);
+    transactionError = error.message;
+  }
+
+  let nextBlockHash = null;
+
+  try {
+    nextBlockHash = (await apiRequest(
+      "/block-height/" + (blockHeight + 1)
+    )).trim();
+
+    if (!/^[a-fA-F0-9]{64}$/.test(nextBlockHash)) {
+      nextBlockHash = null;
+    }
+
+  } catch {
+    nextBlockHash = null;
+  }
+
+  currentBlockHash = hash;
+  currentBlockHeight = blockHeight;
+  currentBlockTransactions = transactions;
+
+  currentBlockHasMore =
+    transactions.length < Number(block.tx_count || 0) &&
+    transactions.length >= BLOCK_TX_LIMIT;
+
   return {
     type: "BLOCK",
-    data: block
+    data: block,
+    hash: hash,
+    transactions: transactions,
+    transactionError: transactionError,
+    nextBlockHash: nextBlockHash
   };
 }
+
+/* =====================================================
+   8B. BLOCK TRANSACTION PAGINATION
+===================================================== */
+
+async function loadMoreBlockTransactions(button) {
+  if (
+    currentBlockLoading ||
+    !currentBlockHash ||
+    !currentBlockTransactions.length
+  ) {
+    return;
+  }
+
+  const startIndex = currentBlockTransactions.length;
+
+  currentBlockLoading = true;
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "LOADING...";
+  }
+
+  try {
+    const path =
+      "/block/" +
+      currentBlockHash +
+      "/txs/" +
+      startIndex;
+
+    const transactions = await apiJson(path);
+
+    if (!Array.isArray(transactions)) {
+      throw new Error("Invalid block transaction response.");
+    }
+
+    const existingIds = new Set(
+      currentBlockTransactions.map(tx => tx.txid)
+    );
+
+    const newTransactions = transactions.filter(
+      tx => tx.txid && !existingIds.has(tx.txid)
+    );
+
+    currentBlockTransactions = [
+      ...currentBlockTransactions,
+      ...newTransactions
+    ];
+
+    const totalTransactions = Number(
+      document.getElementById("block-total-transactions")?.dataset.total || 0
+    );
+
+    currentBlockHasMore =
+      currentBlockTransactions.length < totalTransactions &&
+      transactions.length >= BLOCK_TX_LIMIT;
+
+    const list = elements.searchResult?.querySelector(
+      "#block-transaction-list"
+    );
+
+    if (list) {
+      newTransactions.forEach((tx, index) => {
+        list.appendChild(
+          createBlockTransactionItem(
+            tx,
+            startIndex + index + 1
+          )
+        );
+      });
+    }
+
+    const count = elements.searchResult?.querySelector(
+      "#block-loaded-count"
+    );
+
+    if (count) {
+      count.textContent =
+        currentBlockTransactions.length.toLocaleString("en-US");
+    }
+
+    if (button) {
+      if (currentBlockHasMore && newTransactions.length) {
+        button.disabled = false;
+        button.textContent = "LOAD MORE TRANSACTIONS";
+      } else {
+        button.remove();
+      }
+    }
+
+  } catch (error) {
+    console.error("Block pagination error:", error);
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "RETRY LOADING";
+    }
+
+    showSearchStatus(
+      "Unable to load block transactions: " + error.message
+    );
+
+  } finally {
+    currentBlockLoading = false;
+  }
+}
+
+/* =====================================================
+   8C. TRANSACTION SEARCH
+===================================================== */
 
 async function searchTransaction(txid) {
   const transaction = await apiJson("/tx/" + txid);
@@ -443,7 +637,7 @@ async function searchTransaction(txid) {
 }
 
 /* =====================================================
-   8A. ADDRESS SEARCH + TRANSACTION HISTORY
+   8D. ADDRESS SEARCH + TRANSACTION HISTORY
 ===================================================== */
 
 async function searchAddress(address) {
@@ -472,6 +666,7 @@ async function searchAddress(address) {
 
   currentAddress = address;
   currentAddressHistory = history;
+
   currentAddressHasMore =
     history.length >= ADDRESS_TX_LIMIT;
 
@@ -485,7 +680,7 @@ async function searchAddress(address) {
 }
 
 /* =====================================================
-   8B. LOAD MORE ADDRESS TRANSACTIONS
+   8E. LOAD MORE ADDRESS TRANSACTIONS
 ===================================================== */
 
 async function loadMoreAddressTransactions(button) {
@@ -530,6 +725,8 @@ async function loadMoreAddressTransactions(button) {
       tx => tx.txid && !existingIds.has(tx.txid)
     );
 
+    const startIndex = currentAddressHistory.length;
+
     currentAddressHistory = [
       ...currentAddressHistory,
       ...newTransactions
@@ -547,10 +744,7 @@ async function loadMoreAddressTransactions(button) {
       newTransactions.forEach((tx, index) => {
         const item = createAddressTransactionItem(
           tx,
-          currentAddressHistory.length -
-          newTransactions.length +
-          index +
-          1
+          startIndex + index + 1
         );
 
         historyContainer.appendChild(item);
@@ -575,10 +769,6 @@ async function loadMoreAddressTransactions(button) {
       }
     }
 
-    if (!newTransactions.length && button) {
-      button.remove();
-    }
-
   } catch (error) {
     console.error("Load more transactions error:", error);
 
@@ -597,7 +787,7 @@ async function loadMoreAddressTransactions(button) {
 }
 
 /* =====================================================
-   9. SEARCH RESULT DISPLAY
+   9. SEARCH RESULT UTILITIES
 ===================================================== */
 
 function showSearchStatus(message) {
@@ -614,10 +804,6 @@ function clearSearchResult() {
   }
 }
 
-/* =====================================================
-   9A. BTC FORMATTER
-===================================================== */
-
 function formatBTC(sats) {
   const value = Number(sats);
 
@@ -633,9 +819,27 @@ function formatBTC(sats) {
   );
 }
 
-/* =====================================================
-   9B. RESULT ROW BUILDER
-===================================================== */
+function formatNumber(value) {
+  const number = Number(value);
+
+  return Number.isFinite(number)
+    ? number.toLocaleString("en-US")
+    : "Unavailable";
+}
+
+function formatDate(timestamp) {
+  const value = Number(timestamp);
+
+  if (!Number.isFinite(value) || value <= 0) {
+    return "Unavailable";
+  }
+
+  const date = new Date(value * 1000);
+
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString()
+    : "Unavailable";
+}
 
 function addResultRow(container, label, value) {
   const row = document.createElement("p");
@@ -644,7 +848,7 @@ function addResultRow(container, label, value) {
   strong.textContent = label + ": ";
 
   const text = document.createElement("span");
-  text.textContent = value == null
+  text.textContent = value == null || value === ""
     ? "Unavailable"
     : String(value);
 
@@ -653,10 +857,6 @@ function addResultRow(container, label, value) {
 
   container.appendChild(row);
 }
-
-/* =====================================================
-   9C. TRANSACTION STATUS
-===================================================== */
 
 function getTransactionStatus(tx) {
   if (tx.status?.confirmed) {
@@ -667,7 +867,251 @@ function getTransactionStatus(tx) {
 }
 
 /* =====================================================
-   9D. ADDRESS TRANSACTION ITEM
+   9A. REUSABLE BUTTON BUILDERS
+===================================================== */
+
+function createActionButton(label, callback) {
+  const button = document.createElement("button");
+
+  button.type = "button";
+  button.textContent = label;
+
+  button.style.margin = "6px 6px 6px 0";
+  button.style.padding = "10px 14px";
+  button.style.background = "#0b2419";
+  button.style.border = "1px solid #38ff9c";
+  button.style.color = "#38ff9c";
+  button.style.cursor = "pointer";
+
+  button.addEventListener("click", callback);
+
+  return button;
+}
+
+function createTransactionButton(txid) {
+  const button = document.createElement("button");
+
+  button.type = "button";
+  button.textContent = txid || "Unavailable";
+
+  button.style.background = "transparent";
+  button.style.border = "none";
+  button.style.padding = "0";
+  button.style.color = "#38ff9c";
+  button.style.cursor = "pointer";
+  button.style.textAlign = "left";
+  button.style.overflowWrap = "anywhere";
+
+  button.addEventListener("click", () => {
+    if (!txid) return;
+
+    if (elements.searchInput) {
+      elements.searchInput.value = txid;
+    }
+
+    searchBlockchain(txid);
+  });
+
+  return button;
+}
+
+/* =====================================================
+   9B. BLOCK NAVIGATION
+===================================================== */
+
+function renderBlockNavigation(container, result) {
+  const navigation = document.createElement("div");
+
+  navigation.style.margin = "18px 0";
+  navigation.style.display = "flex";
+  navigation.style.flexWrap = "wrap";
+  navigation.style.gap = "8px";
+
+  const height = Number(result.data.height);
+
+  if (height > 0) {
+    navigation.appendChild(
+      createActionButton("← PREVIOUS BLOCK", () => {
+        if (elements.searchInput) {
+          elements.searchInput.value = height - 1;
+        }
+
+        searchBlockchain(String(height - 1));
+      })
+    );
+  }
+
+  if (result.nextBlockHash) {
+    navigation.appendChild(
+      createActionButton("NEXT BLOCK →", () => {
+        if (elements.searchInput) {
+          elements.searchInput.value = height + 1;
+        }
+
+        searchBlockchain(String(height + 1));
+      })
+    );
+  }
+
+  container.appendChild(navigation);
+}
+
+/* =====================================================
+   9C. BLOCK TRANSACTION ITEM
+===================================================== */
+
+function createBlockTransactionItem(tx, index) {
+  const item = document.createElement("div");
+
+  item.style.border = "1px solid rgba(56,255,156,0.25)";
+  item.style.padding = "12px";
+  item.style.margin = "10px 0";
+  item.style.overflowWrap = "anywhere";
+
+  const title = document.createElement("p");
+
+  const strong = document.createElement("strong");
+  strong.textContent = "TRANSACTION #" + index;
+
+  title.appendChild(strong);
+  item.appendChild(title);
+
+  const txidLine = document.createElement("p");
+  txidLine.textContent = "TXID: ";
+
+  txidLine.appendChild(
+    createTransactionButton(tx.txid)
+  );
+
+  item.appendChild(txidLine);
+
+  const inputs = Array.isArray(tx.vin) ? tx.vin : [];
+  const outputs = Array.isArray(tx.vout) ? tx.vout : [];
+
+  const totalOutput = outputs.reduce((sum, output) => {
+    return sum + Number(output.value || 0);
+  }, 0);
+
+  const isCoinbase = inputs.some(input => input.is_coinbase);
+
+  addResultRow(
+    item,
+    "Type",
+    isCoinbase ? "COINBASE" : "STANDARD"
+  );
+
+  addResultRow(
+    item,
+    "Inputs",
+    inputs.length
+  );
+
+  addResultRow(
+    item,
+    "Outputs",
+    outputs.length
+  );
+
+  addResultRow(
+    item,
+    "Total Output",
+    formatBTC(totalOutput)
+  );
+
+  addResultRow(
+    item,
+    "Fee",
+    isCoinbase || tx.fee == null
+      ? "Not applicable / Unavailable"
+      : formatBTC(tx.fee)
+  );
+
+  return item;
+}
+
+/* =====================================================
+   9D. BLOCK TRANSACTION LIST
+===================================================== */
+
+function renderBlockTransactions(container, result) {
+  const heading = document.createElement("h4");
+
+  heading.textContent = "BLOCK TRANSACTIONS";
+
+  container.appendChild(heading);
+
+  const total = Number(result.data.tx_count || 0);
+
+  const count = document.createElement("p");
+
+  count.id = "block-loaded-count";
+  count.textContent =
+    currentBlockTransactions.length.toLocaleString("en-US");
+
+  const totalLabel = document.createElement("span");
+
+  totalLabel.textContent =
+    " / " + total.toLocaleString("en-US") + " transactions loaded";
+
+  count.appendChild(totalLabel);
+
+  container.appendChild(count);
+
+  const totalData = document.createElement("span");
+
+  totalData.id = "block-total-transactions";
+  totalData.dataset.total = String(total);
+  totalData.hidden = true;
+
+  container.appendChild(totalData);
+
+  if (result.transactionError) {
+    addResultRow(
+      container,
+      "Transaction List",
+      "Unable to retrieve transactions: " +
+      result.transactionError
+    );
+
+    return;
+  }
+
+  if (!result.transactions || !result.transactions.length) {
+    addResultRow(
+      container,
+      "Transactions",
+      "No transactions returned by API."
+    );
+
+    return;
+  }
+
+  const list = document.createElement("div");
+
+  list.id = "block-transaction-list";
+
+  container.appendChild(list);
+
+  result.transactions.forEach((tx, index) => {
+    list.appendChild(
+      createBlockTransactionItem(tx, index + 1)
+    );
+  });
+
+  if (currentBlockHasMore) {
+    const button = createActionButton(
+      "LOAD MORE TRANSACTIONS",
+      () => loadMoreBlockTransactions(button)
+    );
+
+    button.style.marginTop = "12px";
+
+    container.appendChild(button);
+  }
+}
+
+/* =====================================================
+   9E. ADDRESS TRANSACTION ITEM
 ===================================================== */
 
 function createAddressTransactionItem(tx, index) {
@@ -689,34 +1133,16 @@ function createAddressTransactionItem(tx, index) {
   const txidLabel = document.createElement("p");
   txidLabel.textContent = "TXID: ";
 
-  const txidButton = document.createElement("button");
+  txidLabel.appendChild(
+    createTransactionButton(tx.txid)
+  );
 
-  txidButton.type = "button";
-  txidButton.textContent = tx.txid || "Unavailable";
-  txidButton.style.background = "transparent";
-  txidButton.style.border = "none";
-  txidButton.style.padding = "0";
-  txidButton.style.color = "#38ff9c";
-  txidButton.style.cursor = "pointer";
-  txidButton.style.textAlign = "left";
-  txidButton.style.overflowWrap = "anywhere";
-
-  txidButton.addEventListener("click", () => {
-    if (!tx.txid) return;
-
-    if (elements.searchInput) {
-      elements.searchInput.value = tx.txid;
-    }
-
-    searchBlockchain(tx.txid);
-  });
-
-  txidLabel.appendChild(txidButton);
   item.appendChild(txidLabel);
 
   const confirmed = Boolean(tx.status?.confirmed);
 
   const status = document.createElement("p");
+
   status.textContent =
     "Status: " + getTransactionStatus(tx);
 
@@ -727,28 +1153,20 @@ function createAddressTransactionItem(tx, index) {
   item.appendChild(status);
 
   if (confirmed) {
-    const blockHeight = document.createElement("p");
-
-    blockHeight.textContent =
-      "Block Height: " +
-      Number(tx.status.block_height).toLocaleString("en-US");
-
-    item.appendChild(blockHeight);
+    addResultRow(
+      item,
+      "Block Height",
+      formatNumber(tx.status.block_height)
+    );
   }
 
-  const time = document.createElement("p");
-
-  if (confirmed && tx.status.block_time) {
-    time.textContent =
-      "Block Time: " +
-      new Date(
-        tx.status.block_time * 1000
-      ).toLocaleString();
-  } else {
-    time.textContent = "Block Time: Pending confirmation";
-  }
-
-  item.appendChild(time);
+  addResultRow(
+    item,
+    "Block Time",
+    confirmed
+      ? formatDate(tx.status.block_time)
+      : "Pending confirmation"
+  );
 
   const inputs = Array.isArray(tx.vin) ? tx.vin : [];
   const outputs = Array.isArray(tx.vout) ? tx.vout : [];
@@ -788,23 +1206,19 @@ function createAddressTransactionItem(tx, index) {
 
   item.appendChild(net);
 
-  const fee = document.createElement("p");
-
-  fee.textContent =
-    "Transaction Fee: " +
-    (
-      tx.fee == null
-        ? "Unavailable"
-        : formatBTC(tx.fee)
-    );
-
-  item.appendChild(fee);
+  addResultRow(
+    item,
+    "Transaction Fee",
+    tx.fee == null
+      ? "Unavailable"
+      : formatBTC(tx.fee)
+  );
 
   return item;
 }
 
 /* =====================================================
-   9E. ADDRESS HISTORY RENDERER
+   9F. ADDRESS HISTORY RENDERER
 ===================================================== */
 
 function renderAddressHistory(container, result) {
@@ -854,29 +1268,434 @@ function renderAddressHistory(container, result) {
     );
   });
 
-  if (result.history.length >= ADDRESS_TX_LIMIT) {
-    const button = document.createElement("button");
+  if (currentAddressHasMore) {
+    const button = createActionButton(
+      "LOAD MORE TRANSACTIONS",
+      () => loadMoreAddressTransactions(button)
+    );
 
-    button.type = "button";
-    button.textContent = "LOAD MORE TRANSACTIONS";
-
-    button.style.margin = "12px 0";
-    button.style.padding = "10px 16px";
-    button.style.background = "#0b2419";
-    button.style.border = "1px solid #38ff9c";
-    button.style.color = "#38ff9c";
-    button.style.cursor = "pointer";
-
-    button.addEventListener("click", () => {
-      loadMoreAddressTransactions(button);
-    });
+    button.style.marginTop = "12px";
 
     container.appendChild(button);
   }
 }
 
 /* =====================================================
-   9F. ADVANCED SEARCH RESULT RENDERER
+   9G. BLOCK INSPECTOR RENDERER
+===================================================== */
+
+function renderBlockInspector(container, result) {
+  const data = result.data;
+
+  const height = Number(data.height);
+  const tip = Number(currentHeight);
+
+  addResultRow(
+    container,
+    "Block Height",
+    formatNumber(height)
+  );
+
+  addResultRow(
+    container,
+    "Block Hash",
+    result.hash || data.id
+  );
+
+  addResultRow(
+    container,
+    "Timestamp",
+    formatDate(data.timestamp)
+  );
+
+  addResultRow(
+    container,
+    "Confirmations",
+    Number.isFinite(tip) && tip >= height
+      ? formatNumber(tip - height + 1)
+      : "Unavailable"
+  );
+
+  addResultRow(
+    container,
+    "Transaction Count",
+    formatNumber(data.tx_count)
+  );
+
+  addResultRow(
+    container,
+    "Block Size",
+    data.size == null
+      ? "Unavailable"
+      : formatNumber(data.size) + " bytes"
+  );
+
+  addResultRow(
+    container,
+    "Block Weight",
+    data.weight == null
+      ? "Unavailable"
+      : formatNumber(data.weight) + " WU"
+  );
+
+  addResultRow(
+    container,
+    "Version",
+    data.version
+  );
+
+  addResultRow(
+    container,
+    "Merkle Root",
+    data.merkle_root
+  );
+
+  addResultRow(
+    container,
+    "Previous Block Hash",
+    data.previousblockhash
+  );
+
+  addResultRow(
+    container,
+    "Median Time",
+    formatDate(data.mediantime)
+  );
+
+  addResultRow(
+    container,
+    "Bits",
+    data.bits
+  );
+
+  addResultRow(
+    container,
+    "Nonce",
+    data.nonce == null
+      ? "Unavailable"
+      : formatNumber(data.nonce)
+  );
+
+  addResultRow(
+    container,
+    "Difficulty",
+    data.difficulty == null
+      ? "Unavailable"
+      : Number(data.difficulty).toLocaleString("en-US")
+  );
+
+  renderBlockNavigation(container, result);
+
+  renderBlockTransactions(container, result);
+}
+
+/* =====================================================
+   9H. ADVANCED TRANSACTION RENDERER
+===================================================== */
+
+function renderTransactionInspector(container, data) {
+  const inputs = Array.isArray(data.vin) ? data.vin : [];
+  const outputs = Array.isArray(data.vout) ? data.vout : [];
+
+  const totalInput = inputs.reduce((sum, input) => {
+    return sum + Number(input.prevout?.value || 0);
+  }, 0);
+
+  const totalOutput = outputs.reduce((sum, output) => {
+    return sum + Number(output.value || 0);
+  }, 0);
+
+  const isCoinbase = inputs.some(input => input.is_coinbase);
+
+  const fee = Number(data.fee);
+  const weight = Number(data.weight);
+
+  const virtualSize = Number.isFinite(weight)
+    ? Math.ceil(weight / 4)
+    : null;
+
+  const feeRate =
+    Number.isFinite(fee) &&
+    Number.isFinite(virtualSize) &&
+    virtualSize > 0
+      ? fee / virtualSize
+      : null;
+
+  addResultRow(container, "TXID", data.txid);
+  addResultRow(container, "Version", data.version);
+  addResultRow(container, "Locktime", data.locktime);
+
+  addResultRow(
+    container,
+    "Size",
+    data.size == null
+      ? "Unavailable"
+      : formatNumber(data.size) + " bytes"
+  );
+
+  addResultRow(
+    container,
+    "Weight",
+    data.weight == null
+      ? "Unavailable"
+      : formatNumber(data.weight) + " WU"
+  );
+
+  addResultRow(
+    container,
+    "Virtual Size",
+    virtualSize === null
+      ? "Unavailable"
+      : formatNumber(virtualSize) + " vB"
+  );
+
+  addResultRow(container, "Input Count", inputs.length);
+  addResultRow(container, "Output Count", outputs.length);
+
+  addResultRow(
+    container,
+    "Transaction Type",
+    isCoinbase ? "COINBASE" : "STANDARD"
+  );
+
+  addResultRow(
+    container,
+    "Total Input",
+    isCoinbase
+      ? "Coinbase transaction"
+      : formatBTC(totalInput)
+  );
+
+  addResultRow(
+    container,
+    "Total Output",
+    formatBTC(totalOutput)
+  );
+
+  addResultRow(
+    container,
+    "Transaction Fee",
+    isCoinbase
+      ? "Not applicable (coinbase)"
+      : formatBTC(fee)
+  );
+
+  addResultRow(
+    container,
+    "Fee Rate",
+    isCoinbase
+      ? "Not applicable (coinbase)"
+      : feeRate === null
+        ? "Unavailable"
+        : feeRate.toFixed(2) + " sat/vB"
+  );
+
+  addResultRow(
+    container,
+    "Confirmed",
+    data.status?.confirmed ? "YES" : "NO"
+  );
+
+  if (data.status?.confirmed) {
+    addResultRow(
+      container,
+      "Block Height",
+      data.status.block_height
+    );
+
+    addResultRow(
+      container,
+      "Block Hash",
+      data.status.block_hash
+    );
+
+    addResultRow(
+      container,
+      "Block Time",
+      formatDate(data.status.block_time)
+    );
+  }
+
+  const inputHeading = document.createElement("h4");
+  inputHeading.textContent = "TRANSACTION INPUTS";
+
+  container.appendChild(inputHeading);
+
+  if (!inputs.length) {
+    addResultRow(container, "Inputs", "No input data available.");
+  }
+
+  inputs.slice(0, 10).forEach((input, index) => {
+    const number = index + 1;
+
+    if (input.is_coinbase) {
+      addResultRow(
+        container,
+        "Input #" + number,
+        "COINBASE"
+      );
+
+      return;
+    }
+
+    addResultRow(
+      container,
+      "Input #" + number + " Address",
+      input.prevout?.scriptpubkey_address || "Address unavailable"
+    );
+
+    addResultRow(
+      container,
+      "Input #" + number + " Value",
+      input.prevout?.value == null
+        ? "Unavailable"
+        : formatBTC(input.prevout.value)
+    );
+
+    addResultRow(
+      container,
+      "Input #" + number + " TXID",
+      input.txid || "Unavailable"
+    );
+  });
+
+  if (inputs.length > 10) {
+    addResultRow(
+      container,
+      "Additional Inputs",
+      inputs.length - 10
+    );
+  }
+
+  const outputHeading = document.createElement("h4");
+  outputHeading.textContent = "TRANSACTION OUTPUTS";
+
+  container.appendChild(outputHeading);
+
+  if (!outputs.length) {
+    addResultRow(container, "Outputs", "No output data available.");
+  }
+
+  outputs.slice(0, 10).forEach((output, index) => {
+    const number = index + 1;
+
+    addResultRow(
+      container,
+      "Output #" + number + " Address",
+      output.scriptpubkey_address || "Address unavailable"
+    );
+
+    addResultRow(
+      container,
+      "Output #" + number + " Value",
+      formatBTC(output.value)
+    );
+
+    addResultRow(
+      container,
+      "Output #" + number + " Type",
+      output.scriptpubkey_type || "Unavailable"
+    );
+  });
+
+  if (outputs.length > 10) {
+    addResultRow(
+      container,
+      "Additional Outputs",
+      outputs.length - 10
+    );
+  }
+}
+
+/* =====================================================
+   9I. ADDRESS INSPECTOR RENDERER
+===================================================== */
+
+function renderAddressInspector(container, result) {
+  const data = result.data;
+
+  const confirmedReceived =
+    Number(data.chain_stats?.funded_txo_sum || 0);
+
+  const confirmedSent =
+    Number(data.chain_stats?.spent_txo_sum || 0);
+
+  const unconfirmedReceived =
+    Number(data.mempool_stats?.funded_txo_sum || 0);
+
+  const unconfirmedSent =
+    Number(data.mempool_stats?.spent_txo_sum || 0);
+
+  const confirmedBalance =
+    confirmedReceived - confirmedSent;
+
+  const unconfirmedBalance =
+    unconfirmedReceived - unconfirmedSent;
+
+  const currentBalance =
+    confirmedBalance + unconfirmedBalance;
+
+  addResultRow(container, "Address", result.address);
+
+  addResultRow(
+    container,
+    "Confirmed Received",
+    formatBTC(confirmedReceived)
+  );
+
+  addResultRow(
+    container,
+    "Confirmed Sent",
+    formatBTC(confirmedSent)
+  );
+
+  addResultRow(
+    container,
+    "Confirmed Balance",
+    formatBTC(confirmedBalance)
+  );
+
+  addResultRow(
+    container,
+    "Unconfirmed Received",
+    formatBTC(unconfirmedReceived)
+  );
+
+  addResultRow(
+    container,
+    "Unconfirmed Sent",
+    formatBTC(unconfirmedSent)
+  );
+
+  addResultRow(
+    container,
+    "Unconfirmed Balance",
+    formatBTC(unconfirmedBalance)
+  );
+
+  addResultRow(
+    container,
+    "Current Balance",
+    formatBTC(currentBalance)
+  );
+
+  addResultRow(
+    container,
+    "Confirmed Transactions",
+    data.chain_stats?.tx_count
+  );
+
+  addResultRow(
+    container,
+    "Unconfirmed Transactions",
+    data.mempool_stats?.tx_count
+  );
+
+  renderAddressHistory(container, result);
+}
+
+/* =====================================================
+   9J. MAIN SEARCH RESULT RENDERER
 ===================================================== */
 
 function displaySearchResult(result) {
@@ -889,324 +1708,19 @@ function displaySearchResult(result) {
   container.replaceChildren();
 
   const heading = document.createElement("h3");
+
   heading.textContent = "SEARCH RESULT // " + result.type;
 
   container.appendChild(heading);
 
-  const data = result.data;
-
-  /* ================================================
-     BLOCK DETAILS
-  ================================================ */
-
   if (result.type === "BLOCK") {
-    addResultRow(container, "Block Height", data.height);
-    addResultRow(container, "Block Hash", data.id);
+    renderBlockInspector(container, result);
 
-    addResultRow(
-      container,
-      "Timestamp",
-      data.timestamp
-        ? new Date(data.timestamp * 1000).toLocaleString()
-        : "Unavailable"
-    );
+  } else if (result.type === "TRANSACTION") {
+    renderTransactionInspector(container, result.data);
 
-    addResultRow(container, "Transactions", data.tx_count);
-    addResultRow(container, "Size", data.size + " bytes");
-    addResultRow(container, "Weight", data.weight);
-    addResultRow(container, "Previous Block", data.previousblockhash);
-  }
-
-  /* ================================================
-     ADVANCED TRANSACTION DETAILS
-  ================================================ */
-
-  else if (result.type === "TRANSACTION") {
-    const inputs = Array.isArray(data.vin) ? data.vin : [];
-    const outputs = Array.isArray(data.vout) ? data.vout : [];
-
-    const totalInput = inputs.reduce((sum, input) => {
-      return sum + Number(input.prevout?.value || 0);
-    }, 0);
-
-    const totalOutput = outputs.reduce((sum, output) => {
-      return sum + Number(output.value || 0);
-    }, 0);
-
-    const isCoinbase = inputs.some(input => input.is_coinbase);
-
-    const fee = Number(data.fee);
-    const weight = Number(data.weight);
-
-    const virtualSize = Number.isFinite(weight)
-      ? Math.ceil(weight / 4)
-      : null;
-
-    const feeRate =
-      Number.isFinite(fee) &&
-      Number.isFinite(virtualSize) &&
-      virtualSize > 0
-        ? fee / virtualSize
-        : null;
-
-    addResultRow(container, "TXID", data.txid);
-    addResultRow(container, "Version", data.version);
-    addResultRow(container, "Locktime", data.locktime);
-
-    addResultRow(container, "Size", data.size + " bytes");
-    addResultRow(container, "Weight", data.weight);
-
-    addResultRow(
-      container,
-      "Virtual Size",
-      virtualSize === null
-        ? "Unavailable"
-        : virtualSize + " vB"
-    );
-
-    addResultRow(container, "Input Count", inputs.length);
-    addResultRow(container, "Output Count", outputs.length);
-
-    addResultRow(
-      container,
-      "Transaction Type",
-      isCoinbase ? "COINBASE" : "STANDARD"
-    );
-
-    addResultRow(
-      container,
-      "Total Input",
-      isCoinbase ? "Coinbase transaction" : formatBTC(totalInput)
-    );
-
-    addResultRow(
-      container,
-      "Total Output",
-      formatBTC(totalOutput)
-    );
-
-    addResultRow(
-      container,
-      "Transaction Fee",
-      isCoinbase
-        ? "Not applicable (coinbase)"
-        : formatBTC(fee)
-    );
-
-    addResultRow(
-      container,
-      "Fee Rate",
-      isCoinbase
-        ? "Not applicable (coinbase)"
-        : feeRate === null
-          ? "Unavailable"
-          : feeRate.toFixed(2) + " sat/vB"
-    );
-
-    addResultRow(
-      container,
-      "Confirmed",
-      data.status?.confirmed ? "YES" : "NO"
-    );
-
-    if (data.status?.confirmed) {
-      addResultRow(
-        container,
-        "Block Height",
-        data.status.block_height
-      );
-
-      addResultRow(
-        container,
-        "Block Hash",
-        data.status.block_hash
-      );
-
-      addResultRow(
-        container,
-        "Block Time",
-        data.status.block_time
-          ? new Date(
-              data.status.block_time * 1000
-            ).toLocaleString()
-          : "Unavailable"
-      );
-    }
-
-    const inputHeading = document.createElement("h4");
-    inputHeading.textContent = "TRANSACTION INPUTS";
-
-    container.appendChild(inputHeading);
-
-    if (!inputs.length) {
-      addResultRow(container, "Inputs", "No input data available.");
-    }
-
-    inputs.slice(0, 10).forEach((input, index) => {
-      const number = index + 1;
-
-      if (input.is_coinbase) {
-        addResultRow(
-          container,
-          "Input #" + number,
-          "COINBASE"
-        );
-
-        return;
-      }
-
-      addResultRow(
-        container,
-        "Input #" + number + " Address",
-        input.prevout?.scriptpubkey_address || "Address unavailable"
-      );
-
-      addResultRow(
-        container,
-        "Input #" + number + " Value",
-        input.prevout?.value == null
-          ? "Unavailable"
-          : formatBTC(input.prevout.value)
-      );
-
-      addResultRow(
-        container,
-        "Input #" + number + " TXID",
-        input.txid || "Unavailable"
-      );
-    });
-
-    if (inputs.length > 10) {
-      addResultRow(
-        container,
-        "Additional Inputs",
-        inputs.length - 10
-      );
-    }
-
-    const outputHeading = document.createElement("h4");
-    outputHeading.textContent = "TRANSACTION OUTPUTS";
-
-    container.appendChild(outputHeading);
-
-    if (!outputs.length) {
-      addResultRow(container, "Outputs", "No output data available.");
-    }
-
-    outputs.slice(0, 10).forEach((output, index) => {
-      const number = index + 1;
-
-      addResultRow(
-        container,
-        "Output #" + number + " Address",
-        output.scriptpubkey_address || "Address unavailable"
-      );
-
-      addResultRow(
-        container,
-        "Output #" + number + " Value",
-        formatBTC(output.value)
-      );
-
-      addResultRow(
-        container,
-        "Output #" + number + " Type",
-        output.scriptpubkey_type || "Unavailable"
-      );
-    });
-
-    if (outputs.length > 10) {
-      addResultRow(
-        container,
-        "Additional Outputs",
-        outputs.length - 10
-      );
-    }
-  }
-
-  /* ================================================
-     ENHANCED BITCOIN ADDRESS DETAILS
-  ================================================ */
-
-  else if (result.type === "ADDRESS") {
-    const confirmedReceived =
-      Number(data.chain_stats?.funded_txo_sum || 0);
-
-    const confirmedSent =
-      Number(data.chain_stats?.spent_txo_sum || 0);
-
-    const unconfirmedReceived =
-      Number(data.mempool_stats?.funded_txo_sum || 0);
-
-    const unconfirmedSent =
-      Number(data.mempool_stats?.spent_txo_sum || 0);
-
-    const confirmedBalance =
-      confirmedReceived - confirmedSent;
-
-    const unconfirmedBalance =
-      unconfirmedReceived - unconfirmedSent;
-
-    const currentBalance =
-      confirmedBalance + unconfirmedBalance;
-
-    addResultRow(container, "Address", result.address);
-
-    addResultRow(
-      container,
-      "Confirmed Received",
-      formatBTC(confirmedReceived)
-    );
-
-    addResultRow(
-      container,
-      "Confirmed Sent",
-      formatBTC(confirmedSent)
-    );
-
-    addResultRow(
-      container,
-      "Confirmed Balance",
-      formatBTC(confirmedBalance)
-    );
-
-    addResultRow(
-      container,
-      "Unconfirmed Received",
-      formatBTC(unconfirmedReceived)
-    );
-
-    addResultRow(
-      container,
-      "Unconfirmed Sent",
-      formatBTC(unconfirmedSent)
-    );
-
-    addResultRow(
-      container,
-      "Unconfirmed Balance",
-      formatBTC(unconfirmedBalance)
-    );
-
-    addResultRow(
-      container,
-      "Current Balance",
-      formatBTC(currentBalance)
-    );
-
-    addResultRow(
-      container,
-      "Confirmed Transactions",
-      data.chain_stats?.tx_count
-    );
-
-    addResultRow(
-      container,
-      "Unconfirmed Transactions",
-      data.mempool_stats?.tx_count
-    );
-
-    renderAddressHistory(container, result);
+  } else if (result.type === "ADDRESS") {
+    renderAddressInspector(container, result);
   }
 }
 
