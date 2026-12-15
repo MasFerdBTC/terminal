@@ -3086,3 +3086,102 @@ window.setInterval(
   loadMempoolData,
   MEMPOOL_REFRESH_INTERVAL
 );
+
+/* =====================================================
+   16. BITCOIN HALVING RADAR
+===================================================== */
+
+async function updateHalvingRadar() {
+  const targetHeight = 1050000;
+  const halvingInterval = 210000;
+  const genesisSubsidy = 50;
+
+  const elements = {
+    status: document.getElementById("halving-status"),
+    current: document.getElementById("halving-current"),
+    remaining: document.getElementById("halving-remaining"),
+    percent: document.getElementById("halving-percent"),
+    time: document.getElementById("halving-time"),
+    progress: document.getElementById("halving-progress-bar")
+  };
+
+  if (!elements.current) return;
+
+  try {
+    const response = await fetch(
+      "https://masferd-btc-api.yeseetoy.workers.dev/blocks/tip/height",
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error("Blockchain API unavailable");
+    }
+
+    const currentHeight = Number(await response.text());
+
+    if (!Number.isSafeInteger(currentHeight) || currentHeight < 0) {
+      throw new Error("Invalid block height");
+    }
+
+    const nextHalving =
+      (Math.floor(currentHeight / halvingInterval) + 1) *
+      halvingInterval;
+
+    const remaining = Math.max(0, nextHalving - currentHeight);
+
+    const progress = Math.min(
+      100,
+      (currentHeight % halvingInterval) / halvingInterval * 100
+    );
+
+    const nextSubsidy =
+      genesisSubsidy / Math.pow(2, nextHalving / halvingInterval);
+
+    const estimatedMilliseconds =
+      remaining * 10 * 60 * 1000;
+
+    const estimatedDate = new Date(
+      Date.now() + estimatedMilliseconds
+    );
+
+    const years = Math.floor(
+      estimatedMilliseconds / (365.25 * 24 * 60 * 60 * 1000)
+    );
+
+    const days = Math.floor(
+      (estimatedMilliseconds % (365.25 * 24 * 60 * 60 * 1000)) /
+      (24 * 60 * 60 * 1000)
+    );
+
+    elements.current.textContent =
+      currentHeight.toLocaleString("en-US");
+
+    elements.remaining.textContent =
+      remaining.toLocaleString("en-US");
+
+    elements.percent.textContent =
+      progress.toFixed(4) + "%";
+
+    elements.time.textContent =
+      years + "Y " + days + "D";
+
+    elements.progress.style.width = progress + "%";
+
+    document.getElementById("halving-target").textContent =
+      nextHalving.toLocaleString("en-US");
+
+    document.querySelector(
+      ".halving-footer div:first-child strong"
+    ).textContent = nextSubsidy.toFixed(8) + " BTC";
+
+    elements.status.textContent = "LIVE BLOCK DATA";
+
+  } catch (error) {
+    elements.status.textContent = "DATA UNAVAILABLE";
+    console.error("Halving Radar:", error);
+  }
+}
+
+updateHalvingRadar();
+
+window.setInterval(updateHalvingRadar, 60000);
