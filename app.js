@@ -3,7 +3,7 @@
    MASFERDBITCOIN TERMINAL
    FILE: app.js
    CORE: MATRIX + BITCOIN BLOCKCHAIN API
-   VERSION: BLOCK INSPECTOR + ADDRESS HISTORY
+   VERSION: BLOCK ANALYTICS + BLOCK INSPECTOR + ADDRESS HISTORY
 ===================================================== */
 
 "use strict";
@@ -597,6 +597,9 @@ async function loadMoreBlockTransactions(button) {
         currentBlockTransactions.length.toLocaleString("en-US");
     }
 
+    // Update analytics after new transactions are added.
+    updateBlockAnalytics();
+
     if (button) {
       if (currentBlockHasMore && newTransactions.length) {
         button.disabled = false;
@@ -1030,7 +1033,254 @@ function createBlockTransactionItem(tx, index) {
 }
 
 /* =====================================================
-   9D. BLOCK TRANSACTION LIST
+   9D. BLOCK TRANSACTION ANALYTICS
+===================================================== */
+
+function renderBlockAnalytics(container) {
+  const panel = document.createElement("div");
+
+  panel.id = "block-analytics";
+
+  panel.style.border = "1px solid rgba(56,255,156,0.45)";
+  panel.style.padding = "15px";
+  panel.style.margin = "18px 0";
+  panel.style.background = "rgba(11,36,25,0.45)";
+
+  const heading = document.createElement("h4");
+  heading.textContent = "BLOCK TRANSACTION ANALYTICS";
+
+  panel.appendChild(heading);
+
+  const scope = document.createElement("p");
+  scope.id = "block-analytics-scope";
+
+  panel.appendChild(scope);
+
+  const metrics = document.createElement("div");
+  metrics.id = "block-analytics-metrics";
+
+  panel.appendChild(metrics);
+
+  container.appendChild(panel);
+
+  updateBlockAnalytics();
+}
+
+function updateBlockAnalytics() {
+  const panel = document.getElementById("block-analytics");
+
+  if (!panel) return;
+
+  const metrics = panel.querySelector(
+    "#block-analytics-metrics"
+  );
+
+  const scope = panel.querySelector(
+    "#block-analytics-scope"
+  );
+
+  if (!metrics || !scope) return;
+
+  metrics.replaceChildren();
+
+  const transactions = currentBlockTransactions;
+  const totalLoaded = transactions.length;
+
+  const totalBlock = Number(
+    document.getElementById(
+      "block-total-transactions"
+    )?.dataset.total || 0
+  );
+
+  scope.textContent =
+    "ANALYSIS SCOPE: " +
+    totalLoaded.toLocaleString("en-US") +
+    " / " +
+    totalBlock.toLocaleString("en-US") +
+    " transactions loaded";
+
+  if (!totalLoaded) {
+    addResultRow(metrics, "Status", "No transaction data.");
+    return;
+  }
+
+  let totalOutput = 0;
+  let totalStandardOutput = 0;
+  let totalFees = 0;
+  let totalSize = 0;
+  let totalWeight = 0;
+  let totalFeeRate = 0;
+
+  let feeCount = 0;
+  let sizeCount = 0;
+  let weightCount = 0;
+  let feeRateCount = 0;
+  let standardCount = 0;
+
+  let largestTransaction = null;
+  let largestOutput = -1;
+
+  transactions.forEach(tx => {
+    const inputs = Array.isArray(tx.vin)
+      ? tx.vin
+      : [];
+
+    const outputs = Array.isArray(tx.vout)
+      ? tx.vout
+      : [];
+
+    const isCoinbase = inputs.some(
+      input => input.is_coinbase
+    );
+
+    const outputValue = outputs.reduce(
+      (sum, output) => {
+        return sum + Number(output.value || 0);
+      },
+      0
+    );
+
+    totalOutput += outputValue;
+
+    if (!isCoinbase) {
+      standardCount++;
+      totalStandardOutput += outputValue;
+
+      if (
+        tx.fee != null &&
+        Number.isFinite(Number(tx.fee))
+      ) {
+        totalFees += Number(tx.fee);
+        feeCount++;
+      }
+
+      const weight = Number(tx.weight);
+
+      if (Number.isFinite(weight) && weight > 0) {
+        const virtualSize = Math.ceil(weight / 4);
+
+        totalWeight += weight;
+        weightCount++;
+
+        if (
+          virtualSize > 0 &&
+          tx.fee != null &&
+          Number.isFinite(Number(tx.fee))
+        ) {
+          totalFeeRate += Number(tx.fee) / virtualSize;
+          feeRateCount++;
+        }
+      }
+
+      const size = Number(tx.size);
+
+      if (Number.isFinite(size) && size > 0) {
+        totalSize += size;
+        sizeCount++;
+      }
+    }
+
+    if (outputValue > largestOutput) {
+      largestOutput = outputValue;
+
+      largestTransaction = {
+        txid: tx.txid,
+        value: outputValue,
+        coinbase: isCoinbase
+      };
+    }
+  });
+
+  addResultRow(
+    metrics,
+    "Total Output Value",
+    formatBTC(totalOutput)
+  );
+
+  addResultRow(
+    metrics,
+    "Standard Transaction Output",
+    formatBTC(totalStandardOutput)
+  );
+
+  addResultRow(
+    metrics,
+    "Total Transaction Fees",
+    feeCount
+      ? formatBTC(totalFees)
+      : "Unavailable"
+  );
+
+  addResultRow(
+    metrics,
+    "Average Fee / Transaction",
+    feeCount
+      ? formatBTC(totalFees / feeCount)
+      : "Unavailable"
+  );
+
+  addResultRow(
+    metrics,
+    "Average Fee Rate",
+    feeRateCount
+      ? (totalFeeRate / feeRateCount).toFixed(2) + " sat/vB"
+      : "Unavailable"
+  );
+
+  addResultRow(
+    metrics,
+    "Average Transaction Size",
+    sizeCount
+      ? (totalSize / sizeCount).toFixed(2) + " bytes"
+      : "Unavailable"
+  );
+
+  addResultRow(
+    metrics,
+    "Average Transaction Weight",
+    weightCount
+      ? (totalWeight / weightCount).toFixed(2) + " WU"
+      : "Unavailable"
+  );
+
+  addResultRow(
+    metrics,
+    "Standard Transactions Analyzed",
+    standardCount
+  );
+
+  if (largestTransaction) {
+    addResultRow(
+      metrics,
+      "Largest Transaction Output",
+      formatBTC(largestTransaction.value)
+    );
+
+    addResultRow(
+      metrics,
+      "Largest Transaction Type",
+      largestTransaction.coinbase
+        ? "COINBASE"
+        : "STANDARD"
+    );
+
+    const txidRow = document.createElement("p");
+
+    const label = document.createElement("strong");
+    label.textContent = "Largest Transaction TXID: ";
+
+    txidRow.appendChild(label);
+
+    txidRow.appendChild(
+      createTransactionButton(largestTransaction.txid)
+    );
+
+    metrics.appendChild(txidRow);
+  }
+}
+
+/* =====================================================
+   9E. BLOCK TRANSACTION LIST
 ===================================================== */
 
 function renderBlockTransactions(container, result) {
@@ -1064,6 +1314,9 @@ function renderBlockTransactions(container, result) {
   totalData.hidden = true;
 
   container.appendChild(totalData);
+
+  // Analytics is rendered after total transaction metadata exists.
+  renderBlockAnalytics(container);
 
   if (result.transactionError) {
     addResultRow(
@@ -1111,7 +1364,7 @@ function renderBlockTransactions(container, result) {
 }
 
 /* =====================================================
-   9E. ADDRESS TRANSACTION ITEM
+   9F. ADDRESS TRANSACTION ITEM
 ===================================================== */
 
 function createAddressTransactionItem(tx, index) {
@@ -1218,7 +1471,7 @@ function createAddressTransactionItem(tx, index) {
 }
 
 /* =====================================================
-   9F. ADDRESS HISTORY RENDERER
+   9G. ADDRESS HISTORY RENDERER
 ===================================================== */
 
 function renderAddressHistory(container, result) {
@@ -1281,7 +1534,7 @@ function renderAddressHistory(container, result) {
 }
 
 /* =====================================================
-   9G. BLOCK INSPECTOR RENDERER
+   9H. BLOCK INSPECTOR RENDERER
 ===================================================== */
 
 function renderBlockInspector(container, result) {
@@ -1390,7 +1643,7 @@ function renderBlockInspector(container, result) {
 }
 
 /* =====================================================
-   9H. ADVANCED TRANSACTION RENDERER
+   9I. ADVANCED TRANSACTION RENDERER
 ===================================================== */
 
 function renderTransactionInspector(container, data) {
@@ -1608,7 +1861,7 @@ function renderTransactionInspector(container, data) {
 }
 
 /* =====================================================
-   9I. ADDRESS INSPECTOR RENDERER
+   9J. ADDRESS INSPECTOR RENDERER
 ===================================================== */
 
 function renderAddressInspector(container, result) {
@@ -1695,7 +1948,7 @@ function renderAddressInspector(container, result) {
 }
 
 /* =====================================================
-   9J. MAIN SEARCH RESULT RENDERER
+   9K. MAIN SEARCH RESULT RENDERER
 ===================================================== */
 
 function displaySearchResult(result) {
