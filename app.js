@@ -323,7 +323,6 @@ function renderLatestBlocks(blocks) {
   blocks.slice(0, 10).forEach(block => {
     const row = document.createElement("tr");
 
-    // HEIGHT
     const heightCell = document.createElement("td");
     const heightButton = document.createElement("button");
 
@@ -346,11 +345,9 @@ function renderLatestBlocks(blocks) {
 
     heightCell.appendChild(heightButton);
 
-    // BLOCK HASH
     const hashCell = document.createElement("td");
     hashCell.textContent = block.id || "Unavailable";
 
-    // TIME
     const timeCell = document.createElement("td");
     const date = new Date(Number(block.timestamp) * 1000);
 
@@ -358,14 +355,12 @@ function renderLatestBlocks(blocks) {
       ? date.toLocaleString()
       : "Unavailable";
 
-    // TX COUNT
     const txCell = document.createElement("td");
     txCell.textContent =
       Number.isFinite(Number(block.tx_count))
         ? Number(block.tx_count).toLocaleString("en-US")
         : "Unavailable";
 
-    // ADD FOUR COLUMNS
     row.appendChild(heightCell);
     row.appendChild(hashCell);
     row.appendChild(timeCell);
@@ -465,6 +460,10 @@ function showSearchStatus(message) {
 function clearSearchResult() {
   if (elements.searchResult) {
     elements.searchResult.replaceChildren();
+
+    // Show the result container
+    elements.searchResult.hidden = false;
+    elements.searchResult.removeAttribute("hidden");
   }
 }
 
@@ -489,6 +488,10 @@ function displaySearchResult(result) {
   const container = elements.searchResult;
 
   if (!container) return;
+
+  // Make sure the result is visible
+  container.hidden = false;
+  container.removeAttribute("hidden");
 
   container.replaceChildren();
 
