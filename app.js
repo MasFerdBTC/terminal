@@ -1,10 +1,10 @@
-
 /* =====================================================
    MASFERDBITCOIN TERMINAL
    FILE: app.js
    CORE: MATRIX + BITCOIN BLOCKCHAIN API
-   VERSION: WEIGHTED BLOCK ANALYTICS + BLOCK INSPECTOR
-            + ADDRESS HISTORY
+   VERSION: BLOCK INSPECTOR + ADDRESS HISTORY
+            + WEIGHTED BLOCK ANALYTICS
+            + MEMPOOL MONITOR + MEMPOOL ANALYTICS
 ===================================================== */
 
 "use strict";
@@ -22,6 +22,10 @@ const API_TIMEOUT = 30000;
 const ADDRESS_TX_LIMIT = 25;
 const BLOCK_TX_LIMIT = 25;
 
+const MEMPOOL_REFRESH_INTERVAL = 20000;
+const MEMPOOL_RECENT_LIMIT = 10;
+const MEMPOOL_ACTIVITY_LIMIT = 60;
+
 let activeApi = API_ENDPOINTS[0];
 let currentHeight = null;
 let isRefreshing = false;
@@ -36,6 +40,9 @@ let currentBlockHeight = null;
 let currentBlockTransactions = [];
 let currentBlockHasMore = false;
 let currentBlockLoading = false;
+
+let mempoolRefreshing = false;
+let mempoolActivitySamples = [];
 
 /* =====================================================
    2. DOM ELEMENTS
@@ -570,8 +577,6 @@ async function loadMoreBlockTransactions(button) {
       });
     }
 
-    // Update only the loaded transaction number.
-    // Keep the total transaction label intact.
     const loadedCount = elements.searchResult?.querySelector(
       "#block-loaded-count-value"
     );
@@ -1076,7 +1081,6 @@ function updateBlockAnalytics() {
   let totalSize = 0;
   let totalWeight = 0;
 
-  // Fee-rate numerator and denominator use matching transactions.
   let feeForRate = 0;
   let totalFeeVirtualSize = 0;
 
@@ -1111,10 +1115,8 @@ function updateBlockAnalytics() {
       return sum + value;
     }, 0);
 
-    // Total output includes coinbase and standard transactions.
     totalOutput += outputValue;
 
-    // Largest transaction is selected from all loaded transactions.
     if (outputValue > largestOutput) {
       largestOutput = outputValue;
 
@@ -1125,7 +1127,6 @@ function updateBlockAnalytics() {
       };
     }
 
-    // Coinbase is excluded from standard transaction metrics.
     if (isCoinbase) return;
 
     standardCount++;
@@ -1164,9 +1165,6 @@ function updateBlockAnalytics() {
       sizeCount++;
     }
 
-    // Weighted fee rate:
-    // Sum of fees for transactions with valid fee and weight
-    // divided by the sum of their virtual sizes.
     if (validFee && validWeight) {
       const virtualSize = Math.ceil(weight / 4);
 
@@ -1177,11 +1175,7 @@ function updateBlockAnalytics() {
     }
   });
 
-  addResultRow(
-    metrics,
-    "Total Output Value",
-    formatBTC(totalOutput)
-  );
+  addResultRow(metrics, "Total Output Value", formatBTC(totalOutput));
 
   addResultRow(
     metrics,
@@ -1192,9 +1186,7 @@ function updateBlockAnalytics() {
   addResultRow(
     metrics,
     "Total Transaction Fees",
-    feeCount > 0
-      ? formatBTC(totalFees)
-      : "Unavailable"
+    feeCount > 0 ? formatBTC(totalFees) : "Unavailable"
   );
 
   addResultRow(
@@ -1234,11 +1226,7 @@ function updateBlockAnalytics() {
       : "Unavailable"
   );
 
-  addResultRow(
-    metrics,
-    "Standard Transactions Analyzed",
-    standardCount
-  );
+  addResultRow(metrics, "Standard Transactions Analyzed", standardCount);
 
   if (largestTransaction) {
     addResultRow(
@@ -1250,9 +1238,7 @@ function updateBlockAnalytics() {
     addResultRow(
       metrics,
       "Largest Transaction Type",
-      largestTransaction.coinbase
-        ? "COINBASE"
-        : "STANDARD"
+      largestTransaction.coinbase ? "COINBASE" : "STANDARD"
     );
 
     const txidRow = document.createElement("p");
@@ -1290,8 +1276,6 @@ function renderBlockTransactions(container, result) {
   const count = document.createElement("p");
   count.id = "block-loaded-count";
 
-  // Separate loaded count from total label.
-  // Pagination updates the first span only.
   const loadedLabel = document.createElement("span");
   loadedLabel.id = "block-loaded-count-value";
   loadedLabel.textContent =
@@ -1312,15 +1296,13 @@ function renderBlockTransactions(container, result) {
   totalData.hidden = true;
   container.appendChild(totalData);
 
-  // Total metadata must exist before analytics runs.
   renderBlockAnalytics(container);
 
   if (result.transactionError) {
     addResultRow(
       container,
       "Transaction List",
-      "Unable to retrieve transactions: " +
-      result.transactionError
+      "Unable to retrieve transactions: " + result.transactionError
     );
 
     return;
@@ -1398,11 +1380,7 @@ function createAddressTransactionItem(tx, index) {
   item.appendChild(status);
 
   if (confirmed) {
-    addResultRow(
-      item,
-      "Block Height",
-      formatNumber(tx.status.block_height)
-    );
+    addResultRow(item, "Block Height", formatNumber(tx.status.block_height));
   }
 
   addResultRow(
@@ -1459,9 +1437,7 @@ function createAddressTransactionItem(tx, index) {
   addResultRow(
     item,
     "Transaction Fee",
-    tx.fee == null
-      ? "Unavailable"
-      : formatBTC(tx.fee)
+    tx.fee == null ? "Unavailable" : formatBTC(tx.fee)
   );
 
   return item;
@@ -1546,26 +1522,18 @@ function renderBlockInspector(container, result) {
       : "Unavailable"
   );
 
-  addResultRow(
-    container,
-    "Transaction Count",
-    formatNumber(data.tx_count)
-  );
+  addResultRow(container, "Transaction Count", formatNumber(data.tx_count));
 
   addResultRow(
     container,
     "Block Size",
-    data.size == null
-      ? "Unavailable"
-      : formatNumber(data.size) + " bytes"
+    data.size == null ? "Unavailable" : formatNumber(data.size) + " bytes"
   );
 
   addResultRow(
     container,
     "Block Weight",
-    data.weight == null
-      ? "Unavailable"
-      : formatNumber(data.weight) + " WU"
+    data.weight == null ? "Unavailable" : formatNumber(data.weight) + " WU"
   );
 
   addResultRow(container, "Version", data.version);
@@ -1577,9 +1545,7 @@ function renderBlockInspector(container, result) {
   addResultRow(
     container,
     "Nonce",
-    data.nonce == null
-      ? "Unavailable"
-      : formatNumber(data.nonce)
+    data.nonce == null ? "Unavailable" : formatNumber(data.nonce)
   );
 
   addResultRow(
@@ -1636,9 +1602,7 @@ function renderTransactionInspector(container, data) {
       : null;
 
   const feeRate =
-    validFee &&
-    virtualSize !== null &&
-    virtualSize > 0
+    validFee && virtualSize !== null && virtualSize > 0
       ? fee / virtualSize
       : null;
 
@@ -1649,42 +1613,29 @@ function renderTransactionInspector(container, data) {
   addResultRow(
     container,
     "Size",
-    data.size == null
-      ? "Unavailable"
-      : formatNumber(data.size) + " bytes"
+    data.size == null ? "Unavailable" : formatNumber(data.size) + " bytes"
   );
 
   addResultRow(
     container,
     "Weight",
-    data.weight == null
-      ? "Unavailable"
-      : formatNumber(data.weight) + " WU"
+    data.weight == null ? "Unavailable" : formatNumber(data.weight) + " WU"
   );
 
   addResultRow(
     container,
     "Virtual Size",
-    virtualSize === null
-      ? "Unavailable"
-      : formatNumber(virtualSize) + " vB"
+    virtualSize === null ? "Unavailable" : formatNumber(virtualSize) + " vB"
   );
 
   addResultRow(container, "Input Count", inputs.length);
   addResultRow(container, "Output Count", outputs.length);
-
-  addResultRow(
-    container,
-    "Transaction Type",
-    isCoinbase ? "COINBASE" : "STANDARD"
-  );
+  addResultRow(container, "Transaction Type", isCoinbase ? "COINBASE" : "STANDARD");
 
   addResultRow(
     container,
     "Total Input",
-    isCoinbase
-      ? "Coinbase transaction"
-      : formatBTC(totalInput)
+    isCoinbase ? "Coinbase transaction" : formatBTC(totalInput)
   );
 
   addResultRow(container, "Total Output", formatBTC(totalOutput));
@@ -1746,9 +1697,7 @@ function renderTransactionInspector(container, data) {
     addResultRow(
       container,
       "Input #" + number + " Value",
-      input.prevout?.value == null
-        ? "Unavailable"
-        : formatBTC(input.prevout.value)
+      input.prevout?.value == null ? "Unavailable" : formatBTC(input.prevout.value)
     );
 
     addResultRow(
@@ -1816,14 +1765,9 @@ function renderAddressInspector(container, result) {
   const unconfirmedSent =
     Number(data.mempool_stats?.spent_txo_sum || 0);
 
-  const confirmedBalance =
-    confirmedReceived - confirmedSent;
-
-  const unconfirmedBalance =
-    unconfirmedReceived - unconfirmedSent;
-
-  const currentBalance =
-    confirmedBalance + unconfirmedBalance;
+  const confirmedBalance = confirmedReceived - confirmedSent;
+  const unconfirmedBalance = unconfirmedReceived - unconfirmedSent;
+  const currentBalance = confirmedBalance + unconfirmedBalance;
 
   addResultRow(container, "Address", result.address);
   addResultRow(container, "Confirmed Received", formatBTC(confirmedReceived));
@@ -1834,17 +1778,8 @@ function renderAddressInspector(container, result) {
   addResultRow(container, "Unconfirmed Balance", formatBTC(unconfirmedBalance));
   addResultRow(container, "Current Balance", formatBTC(currentBalance));
 
-  addResultRow(
-    container,
-    "Confirmed Transactions",
-    data.chain_stats?.tx_count
-  );
-
-  addResultRow(
-    container,
-    "Unconfirmed Transactions",
-    data.mempool_stats?.tx_count
-  );
+  addResultRow(container, "Confirmed Transactions", data.chain_stats?.tx_count);
+  addResultRow(container, "Unconfirmed Transactions", data.mempool_stats?.tx_count);
 
   renderAddressHistory(container, result);
 }
@@ -1914,14 +1849,7 @@ initializeTerminal();
 
 /* =====================================================
    12. MEMPOOL MONITOR
-   CORE: MEMPOOL STATS + FEE ESTIMATES
-         + RECENT UNCONFIRMED TRANSACTIONS
 ===================================================== */
-
-const MEMPOOL_REFRESH_INTERVAL = 20000;
-const MEMPOOL_RECENT_LIMIT = 10;
-
-let mempoolRefreshing = false;
 
 /* =====================================================
    12A. CREATE MEMPOOL INTERFACE
@@ -1951,9 +1879,7 @@ function initializeMempoolMonitor() {
   const subtitle = document.createElement("p");
   subtitle.textContent =
     "BITCOIN MAINNET // UNCONFIRMED TRANSACTION ANALYTICS";
-
-  subtitle.style.cssText =
-    "font-size:12px;color:#8aa99a;";
+  subtitle.style.cssText = "font-size:12px;color:#8aa99a;";
 
   const status = document.createElement("p");
   status.id = "mempool-status";
@@ -1962,22 +1888,20 @@ function initializeMempoolMonitor() {
 
   const metrics = document.createElement("div");
   metrics.id = "mempool-metrics";
-
   metrics.style.cssText = `
-    display: grid;
-    grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
-    gap: 12px;
-    margin: 20px 0;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:12px;
+    margin:20px 0;
   `;
 
   const fees = document.createElement("div");
   fees.id = "mempool-fees";
-
   fees.style.cssText = `
-    display: grid;
-    grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
-    gap: 12px;
-    margin: 20px 0;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:12px;
+    margin:20px 0;
   `;
 
   const recentHeading = document.createElement("h3");
@@ -1987,8 +1911,7 @@ function initializeMempoolMonitor() {
   const recentNote = document.createElement("p");
   recentNote.textContent =
     "Latest transactions returned by the mempool API. This is a sample, not the complete mempool.";
-  recentNote.style.cssText =
-    "font-size:11px;color:#8aa99a;";
+  recentNote.style.cssText = "font-size:11px;color:#8aa99a;";
 
   const recent = document.createElement("div");
   recent.id = "mempool-recent";
@@ -1998,13 +1921,13 @@ function initializeMempoolMonitor() {
   refresh.textContent = "↻ REFRESH MEMPOOL";
 
   refresh.style.cssText = `
-    padding: 10px 15px;
-    margin: 10px 0;
-    border: 1px solid #38ff9c;
-    background: #0b2419;
-    color: #38ff9c;
-    cursor: pointer;
-    font-family: monospace;
+    padding:10px 15px;
+    margin:10px 0;
+    border:1px solid #38ff9c;
+    background:#0b2419;
+    color:#38ff9c;
+    cursor:pointer;
+    font-family:monospace;
   `;
 
   refresh.addEventListener("click", loadMempoolData);
@@ -2020,11 +1943,6 @@ function initializeMempoolMonitor() {
   panel.appendChild(recentHeading);
   panel.appendChild(recentNote);
   panel.appendChild(recent);
-
-  /*
-    Place the panel after the latest blocks section
-    when possible. Otherwise, insert it before search.
-  */
 
   const blocksSection =
     elements.blocksBody?.closest("section") ||
@@ -2052,16 +1970,15 @@ function createMempoolMetric(label, value) {
   const card = document.createElement("div");
 
   card.style.cssText = `
-    padding: 15px;
-    border: 1px solid rgba(56,255,156,0.25);
-    background: rgba(11,36,25,0.55);
-    min-width: 0;
+    padding:15px;
+    border:1px solid rgba(56,255,156,0.25);
+    background:rgba(11,36,25,0.55);
+    min-width:0;
   `;
 
   const title = document.createElement("p");
   title.textContent = label;
-  title.style.cssText =
-    "font-size:11px;color:#8aa99a;margin:0 0 10px;";
+  title.style.cssText = "font-size:11px;color:#8aa99a;margin:0 0 10px;";
 
   const result = document.createElement("strong");
   result.textContent = value;
@@ -2088,31 +2005,23 @@ function setMempoolStatus(message, color = "#38ff9c") {
 }
 
 /* =====================================================
-   12C. MEMPOOL STATISTICS
+   12C. MEMPOOL API DATA
 ===================================================== */
 
 async function loadMempoolStats() {
   return await apiJson("/mempool");
 }
 
-/* =====================================================
-   12D. FEE ESTIMATES
-===================================================== */
-
 async function loadMempoolFees() {
   return await apiJson("/v1/fees/recommended");
 }
-
-/* =====================================================
-   12E. RECENT UNCONFIRMED TRANSACTIONS
-===================================================== */
 
 async function loadRecentMempoolTransactions() {
   return await apiJson("/mempool/recent");
 }
 
 /* =====================================================
-   12F. RENDER MEMPOOL STATISTICS
+   12D. RENDER MEMPOOL STATISTICS
 ===================================================== */
 
 function renderMempoolStats(data) {
@@ -2123,6 +2032,7 @@ function renderMempoolStats(data) {
 
   const count = Number(data.count);
   const vsize = Number(data.vsize);
+  const totalFee = Number(data.total_fee);
 
   container.appendChild(
     createMempoolMetric(
@@ -2150,10 +2060,19 @@ function renderMempoolStats(data) {
         : "Unavailable"
     )
   );
+
+  container.appendChild(
+    createMempoolMetric(
+      "REPORTED TOTAL FEES",
+      Number.isFinite(totalFee)
+        ? (totalFee / 100000000).toFixed(8) + " BTC"
+        : "Unavailable"
+    )
+  );
 }
 
 /* =====================================================
-   12G. RENDER FEE ESTIMATES
+   12E. RENDER FEE ESTIMATES
 ===================================================== */
 
 function renderMempoolFees(data) {
@@ -2187,9 +2106,9 @@ function renderMempoolFees(data) {
     const card = document.createElement("div");
 
     card.style.cssText = `
-      padding: 15px;
-      border: 1px solid ${level.color};
-      background: rgba(11,36,25,0.45);
+      padding:15px;
+      border:1px solid ${level.color};
+      background:rgba(11,36,25,0.45);
     `;
 
     const title = document.createElement("p");
@@ -2219,7 +2138,7 @@ function renderMempoolFees(data) {
 }
 
 /* =====================================================
-   12H. RENDER RECENT TRANSACTIONS
+   12F. RENDER RECENT TRANSACTIONS
 ===================================================== */
 
 function renderRecentMempoolTransactions(transactions) {
@@ -2232,85 +2151,828 @@ function renderRecentMempoolTransactions(transactions) {
     const empty = document.createElement("p");
     empty.textContent = "No recent unconfirmed transactions available.";
     empty.style.color = "#8aa99a";
-
     container.appendChild(empty);
     return;
   }
 
-  transactions
-    .slice(0, MEMPOOL_RECENT_LIMIT)
-    .forEach((tx, index) => {
+  transactions.slice(0, MEMPOOL_RECENT_LIMIT).forEach((tx, index) => {
+    const item = document.createElement("div");
 
-      const item = document.createElement("div");
+    item.style.cssText = `
+      padding:12px;
+      margin:10px 0;
+      border:1px solid rgba(56,255,156,0.2);
+      background:rgba(11,36,25,0.3);
+      overflow-wrap:anywhere;
+    `;
 
-      item.style.cssText = `
-        padding: 12px;
-        margin: 10px 0;
-        border: 1px solid rgba(56,255,156,0.2);
-        background: rgba(11,36,25,0.3);
-        overflow-wrap: anywhere;
-      `;
+    const heading = document.createElement("p");
+    heading.textContent = "TRANSACTION #" + (index + 1);
+    heading.style.color = "#38ff9c";
 
-      const heading = document.createElement("p");
-      heading.textContent = "TRANSACTION #" + (index + 1);
-      heading.style.color = "#38ff9c";
+    const txid = document.createElement("p");
+    txid.textContent = "TXID: ";
+    txid.appendChild(createTransactionButton(tx.txid));
 
-      const txid = document.createElement("p");
-      txid.textContent = "TXID: ";
+    const fee = Number(tx.fee);
+    const vsize = Number(tx.vsize);
+    const value = Number(tx.value);
 
-      const txButton = createTransactionButton(tx.txid);
+    const feeRate =
+      Number.isFinite(fee) &&
+      Number.isFinite(vsize) &&
+      vsize > 0
+        ? fee / vsize
+        : null;
 
-      txid.appendChild(txButton);
+    const feeLine = document.createElement("p");
+    feeLine.textContent =
+      "Fee Rate: " +
+      (feeRate === null ? "Unavailable" : feeRate.toFixed(2) + " sat/vB");
 
-      const fee = Number(tx.fee);
-      const vsize = Number(tx.vsize);
-      const value = Number(tx.value);
+    const sizeLine = document.createElement("p");
+    sizeLine.textContent =
+      "Virtual Size: " +
+      (Number.isFinite(vsize) ? vsize.toLocaleString("en-US") + " vB" : "Unavailable");
 
-      const feeRate =
-        Number.isFinite(fee) &&
-        Number.isFinite(vsize) &&
-        vsize > 0
-          ? fee / vsize
-          : null;
+    const valueLine = document.createElement("p");
+    valueLine.textContent =
+      "Transaction Value: " +
+      (Number.isFinite(value) ? formatBTC(value) : "Unavailable");
 
-      const feeLine = document.createElement("p");
-      feeLine.textContent =
-        "Fee Rate: " +
-        (feeRate === null
-          ? "Unavailable"
-          : feeRate.toFixed(2) + " sat/vB");
+    const status = document.createElement("p");
+    status.textContent = "Status: UNCONFIRMED";
+    status.style.color = "#f7931a";
 
-      const sizeLine = document.createElement("p");
-      sizeLine.textContent =
-        "Virtual Size: " +
-        (Number.isFinite(vsize)
-          ? vsize.toLocaleString("en-US") + " vB"
-          : "Unavailable");
+    item.appendChild(heading);
+    item.appendChild(txid);
+    item.appendChild(feeLine);
+    item.appendChild(sizeLine);
+    item.appendChild(valueLine);
+    item.appendChild(status);
 
-      const valueLine = document.createElement("p");
-      valueLine.textContent =
-        "Transaction Value: " +
-        (Number.isFinite(value)
-          ? formatBTC(value)
-          : "Unavailable");
-
-      const status = document.createElement("p");
-      status.textContent = "Status: UNCONFIRMED";
-      status.style.color = "#f7931a";
-
-      item.appendChild(heading);
-      item.appendChild(txid);
-      item.appendChild(feeLine);
-      item.appendChild(sizeLine);
-      item.appendChild(valueLine);
-      item.appendChild(status);
-
-      container.appendChild(item);
-    });
+    container.appendChild(item);
+  });
 }
 
 /* =====================================================
-   12I. MEMPOOL DATA REFRESH
+   13. MEMPOOL ANALYTICS
+===================================================== */
+
+/* =====================================================
+   13A. CREATE ANALYTICS INTERFACE
+===================================================== */
+
+function initializeMempoolAnalytics() {
+  if (document.getElementById("mempool-analytics")) return;
+
+  const panel = document.createElement("section");
+
+  panel.id = "mempool-analytics";
+
+  panel.style.cssText = `
+    margin:30px 0;
+    padding:20px;
+    background:rgba(2,12,8,0.96);
+    border:1px solid rgba(56,255,156,0.55);
+    color:#d7ffe9;
+    font-family:monospace;
+    overflow:hidden;
+  `;
+
+  const heading = document.createElement("h2");
+  heading.textContent = "MEMPOOL ANALYTICS";
+  heading.style.color = "#38ff9c";
+
+  const subtitle = document.createElement("p");
+  subtitle.textContent =
+    "BITCOIN MAINNET // FEE DISTRIBUTION, NETWORK PRESSURE AND ACTIVITY";
+  subtitle.style.cssText = "font-size:11px;color:#8aa99a;";
+
+  const distribution = document.createElement("div");
+  distribution.id = "mempool-fee-distribution";
+
+  const density = document.createElement("div");
+  density.id = "mempool-density";
+
+  const pressure = document.createElement("div");
+  pressure.id = "mempool-fee-pressure";
+
+  const activity = document.createElement("div");
+  activity.id = "mempool-activity";
+
+  [distribution, density, pressure, activity].forEach(section => {
+    section.style.cssText = `
+      margin:22px 0;
+      padding:15px;
+      border:1px solid rgba(56,255,156,0.2);
+      background:rgba(11,36,25,0.25);
+    `;
+  });
+
+  const activityNote = document.createElement("p");
+  activityNote.id = "mempool-activity-note";
+  activityNote.textContent =
+    "Activity history starts collecting when this page is opened.";
+  activityNote.style.cssText = "font-size:11px;color:#8aa99a;";
+
+  activity.appendChild(activityNote);
+
+  panel.appendChild(heading);
+  panel.appendChild(subtitle);
+  panel.appendChild(distribution);
+  panel.appendChild(density);
+  panel.appendChild(pressure);
+  panel.appendChild(activity);
+
+  const monitor = document.getElementById("mempool-monitor");
+
+  if (monitor?.parentElement) {
+    monitor.insertAdjacentElement("afterend", panel);
+  } else {
+    document.body.appendChild(panel);
+  }
+
+  renderEmptyMempoolAnalytics();
+}
+
+/* =====================================================
+   13B. ANALYTICS UI HELPERS
+===================================================== */
+
+function createAnalyticsHeading(text) {
+  const heading = document.createElement("h3");
+  heading.textContent = text;
+  heading.style.cssText = `
+    color:#38ff9c;
+    font-size:15px;
+    margin:0 0 15px;
+  `;
+  return heading;
+}
+
+function createAnalyticsText(text) {
+  const paragraph = document.createElement("p");
+  paragraph.textContent = text;
+  paragraph.style.cssText = `
+    color:#a9c7b6;
+    font-size:12px;
+    line-height:1.6;
+    overflow-wrap:anywhere;
+  `;
+  return paragraph;
+}
+
+function createAnalyticsMetric(label, value) {
+  const card = document.createElement("div");
+
+  card.style.cssText = `
+    padding:12px;
+    border:1px solid rgba(56,255,156,0.25);
+    background:rgba(2,12,8,0.6);
+    min-width:0;
+  `;
+
+  const title = document.createElement("p");
+  title.textContent = label;
+  title.style.cssText = `
+    color:#8aa99a;
+    font-size:10px;
+    margin:0 0 8px;
+  `;
+
+  const result = document.createElement("strong");
+  result.textContent = value;
+  result.style.cssText = `
+    display:block;
+    color:#38ff9c;
+    font-size:18px;
+    overflow-wrap:anywhere;
+  `;
+
+  card.appendChild(title);
+  card.appendChild(result);
+
+  return card;
+}
+
+function createAnalyticsGrid() {
+  const grid = document.createElement("div");
+
+  grid.style.cssText = `
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:10px;
+  `;
+
+  return grid;
+}
+
+function renderEmptyMempoolAnalytics() {
+  const distribution = document.getElementById("mempool-fee-distribution");
+  const density = document.getElementById("mempool-density");
+  const pressure = document.getElementById("mempool-fee-pressure");
+  const activity = document.getElementById("mempool-activity");
+
+  if (distribution) {
+    distribution.replaceChildren(
+      createAnalyticsHeading("FEE RATE DISTRIBUTION"),
+      createAnalyticsText("Waiting for mempool histogram data...")
+    );
+  }
+
+  if (density) {
+    density.replaceChildren(
+      createAnalyticsHeading("MEMPOOL DENSITY"),
+      createAnalyticsText("Waiting for mempool statistics...")
+    );
+  }
+
+  if (pressure) {
+    pressure.replaceChildren(
+      createAnalyticsHeading("FEE PRESSURE"),
+      createAnalyticsText("Waiting for fee estimates...")
+    );
+  }
+
+  if (activity) {
+    const note = activity.querySelector("#mempool-activity-note");
+    activity.replaceChildren(
+      createAnalyticsHeading("MEMPOOL ACTIVITY"),
+      createAnalyticsText("Collecting initial network sample...")
+    );
+
+    if (note) activity.appendChild(note);
+  }
+}
+
+/* =====================================================
+   13C. FEE RATE DISTRIBUTION
+   API FORMAT:
+   fee_histogram = [[feerate, vsize], ...]
+   SECOND VALUE IS VIRTUAL SIZE, NOT TX COUNT.
+===================================================== */
+
+function renderFeeRateDistribution(data) {
+  const container = document.getElementById("mempool-fee-distribution");
+  if (!container) return;
+
+  container.replaceChildren();
+  container.appendChild(
+    createAnalyticsHeading("FEE RATE DISTRIBUTION")
+  );
+
+  const histogram = Array.isArray(data.fee_histogram)
+    ? data.fee_histogram
+    : [];
+
+  if (!histogram.length) {
+    container.appendChild(
+      createAnalyticsText("Fee histogram is not available from the API.")
+    );
+    return;
+  }
+
+  const buckets = [
+    { label: "≥ 1 sat/vB", min: 1, max: Infinity, vsize: 0 },
+    { label: "0.5 – 1 sat/vB", min: 0.5, max: 1, vsize: 0 },
+    { label: "0.2 – 0.5 sat/vB", min: 0.2, max: 0.5, vsize: 0 },
+    { label: "> 0.1 – 0.2 sat/vB", min: 0.1, max: 0.2, vsize: 0 },
+    { label: "≤ 0.1 sat/vB", min: -Infinity, max: 0.1, vsize: 0 }
+  ];
+
+  let histogramVsize = 0;
+
+  histogram.forEach(entry => {
+    if (!Array.isArray(entry) || entry.length < 2) return;
+
+    const feeRate = Number(entry[0]);
+    const vsize = Number(entry[1]);
+
+    if (
+      !Number.isFinite(feeRate) ||
+      !Number.isFinite(vsize) ||
+      vsize < 0
+    ) {
+      return;
+    }
+
+    histogramVsize += vsize;
+
+    const bucket = buckets.find(item => {
+      if (item.label === "≥ 1 sat/vB") {
+        return feeRate >= 1;
+      }
+
+      if (item.label === "0.5 – 1 sat/vB") {
+        return feeRate >= 0.5 && feeRate < 1;
+      }
+
+      if (item.label === "0.2 – 0.5 sat/vB") {
+        return feeRate >= 0.2 && feeRate < 0.5;
+      }
+
+      if (item.label === "> 0.1 – 0.2 sat/vB") {
+        return feeRate > 0.1 && feeRate < 0.2;
+      }
+
+      return feeRate <= 0.1;
+    });
+
+    if (bucket) {
+      bucket.vsize += vsize;
+    }
+  });
+
+  const maxVsize = Math.max(
+    1,
+    ...buckets.map(bucket => bucket.vsize)
+  );
+
+  buckets.forEach(bucket => {
+    const row = document.createElement("div");
+    row.style.margin = "14px 0";
+
+    const label = document.createElement("div");
+    label.style.cssText = `
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      flex-wrap:wrap;
+      font-size:11px;
+      margin-bottom:6px;
+    `;
+
+    const name = document.createElement("span");
+    name.textContent = bucket.label;
+    name.style.color = "#d7ffe9";
+
+    const amount = document.createElement("span");
+    amount.textContent =
+      (bucket.vsize / 1000000).toFixed(2) +
+      " MB | " +
+      (
+        histogramVsize > 0
+          ? (bucket.vsize / histogramVsize * 100).toFixed(2)
+          : "0.00"
+      ) +
+      "%";
+
+    amount.style.color = "#38ff9c";
+
+    label.appendChild(name);
+    label.appendChild(amount);
+
+    const track = document.createElement("div");
+    track.style.cssText = `
+      height:12px;
+      width:100%;
+      background:#102219;
+      border:1px solid rgba(56,255,156,0.15);
+      overflow:hidden;
+    `;
+
+    const bar = document.createElement("div");
+    bar.style.cssText = `
+      height:100%;
+      width:${(bucket.vsize / maxVsize) * 100}%;
+      background:#16d879;
+      box-shadow:0 0 8px rgba(56,255,156,0.3);
+    `;
+
+    track.appendChild(bar);
+    row.appendChild(label);
+    row.appendChild(track);
+
+    container.appendChild(row);
+  });
+
+  container.appendChild(
+    createAnalyticsText(
+      "Distribution is calculated from reported virtual size (vB) grouped by fee rate. Percentages represent each bucket's share of the reported histogram virtual size, not transaction count."
+    )
+  );
+
+  container.appendChild(
+    createAnalyticsText(
+      "Reported histogram virtual size: " +
+      (histogramVsize / 1000000).toFixed(2) +
+      " MB."
+    )
+  );
+}
+
+/* =====================================================
+   13D. MEMPOOL DENSITY
+===================================================== */
+
+function renderMempoolDensity(data) {
+  const container = document.getElementById("mempool-density");
+  if (!container) return;
+
+  container.replaceChildren();
+  container.appendChild(
+    createAnalyticsHeading("MEMPOOL DENSITY")
+  );
+
+  const count = Number(data.count);
+  const vsize = Number(data.vsize);
+  const totalFee = Number(data.total_fee);
+
+  const grid = createAnalyticsGrid();
+
+  grid.appendChild(
+    createAnalyticsMetric(
+      "TRANSACTION COUNT",
+      Number.isFinite(count)
+        ? count.toLocaleString("en-US")
+        : "Unavailable"
+    )
+  );
+
+  grid.appendChild(
+    createAnalyticsMetric(
+      "TOTAL VIRTUAL SIZE",
+      Number.isFinite(vsize)
+        ? (vsize / 1000000).toFixed(2) + " MB"
+        : "Unavailable"
+    )
+  );
+
+  grid.appendChild(
+    createAnalyticsMetric(
+      "AVERAGE VIRTUAL SIZE / TX",
+      Number.isFinite(count) &&
+      Number.isFinite(vsize) &&
+      count > 0
+        ? (vsize / count).toFixed(2) + " vB"
+        : "Unavailable"
+    )
+  );
+
+  grid.appendChild(
+    createAnalyticsMetric(
+      "REPORTED TOTAL FEES",
+      Number.isFinite(totalFee)
+        ? (totalFee / 100000000).toFixed(8) + " BTC"
+        : "Unavailable"
+    )
+  );
+
+  container.appendChild(grid);
+
+  container.appendChild(
+    createAnalyticsText(
+      "Mempool density describes the reported number of unconfirmed transactions and their combined virtual size. Total fees are the API-reported fee aggregate, not transaction value."
+    )
+  );
+}
+
+/* =====================================================
+   13E. FEE PRESSURE
+===================================================== */
+
+function renderFeePressure(data) {
+  const container = document.getElementById("mempool-fee-pressure");
+  if (!container) return;
+
+  container.replaceChildren();
+  container.appendChild(
+    createAnalyticsHeading("FEE PRESSURE")
+  );
+
+  const fastest = Number(data.fastestFee);
+  const halfHour = Number(data.halfHourFee);
+  const hour = Number(data.hourFee);
+
+  let classification = "UNAVAILABLE";
+  let explanation = "Fee estimates are not available.";
+  let color = "#8aa99a";
+
+  if (Number.isFinite(fastest) && fastest >= 0) {
+    if (fastest <= 2) {
+      classification = "LOW";
+      explanation =
+        "The current high-priority fee estimate is relatively low.";
+      color = "#38ff9c";
+    } else if (fastest <= 10) {
+      classification = "MODERATE";
+      explanation =
+        "The current high-priority fee estimate indicates moderate fee pressure.";
+      color = "#f7931a";
+    } else if (fastest <= 30) {
+      classification = "HIGH";
+      explanation =
+        "The current high-priority fee estimate indicates elevated fee pressure.";
+      color = "#ff9a45";
+    } else {
+      classification = "VERY HIGH";
+      explanation =
+        "The current high-priority fee estimate indicates substantial fee pressure.";
+      color = "#ff6464";
+    }
+  }
+
+  const status = document.createElement("div");
+  status.style.cssText = `
+    padding:16px;
+    margin-bottom:14px;
+    border:1px solid ${color};
+    background:rgba(2,12,8,0.6);
+  `;
+
+  const label = document.createElement("p");
+  label.textContent = "CURRENT FEE PRESSURE";
+  label.style.cssText = "font-size:11px;color:#8aa99a;";
+
+  const value = document.createElement("strong");
+  value.textContent = classification;
+  value.style.cssText = `
+    display:block;
+    color:${color};
+    font-size:26px;
+    margin:8px 0;
+  `;
+
+  const detail = createAnalyticsText(explanation);
+
+  status.appendChild(label);
+  status.appendChild(value);
+  status.appendChild(detail);
+
+  container.appendChild(status);
+
+  const grid = createAnalyticsGrid();
+
+  [
+    ["FASTEST FEE", fastest],
+    ["HALF-HOUR FEE", halfHour],
+    ["ONE-HOUR FEE", hour]
+  ].forEach(([labelText, fee]) => {
+    grid.appendChild(
+      createAnalyticsMetric(
+        labelText,
+        Number.isFinite(fee)
+          ? fee.toLocaleString("en-US") + " sat/vB"
+          : "Unavailable"
+      )
+    );
+  });
+
+  container.appendChild(grid);
+
+  container.appendChild(
+    createAnalyticsText(
+      "Classification is a heuristic based on the fastest fee estimate: ≤2 LOW, >2–10 MODERATE, >10–30 HIGH, and >30 VERY HIGH sat/vB. These labels are analytical indicators, not protocol-defined Bitcoin network states or guaranteed confirmation times."
+    )
+  );
+}
+
+/* =====================================================
+   13F. MEMPOOL ACTIVITY SAMPLING
+===================================================== */
+
+function recordMempoolActivity(data) {
+  const count = Number(data.count);
+  const vsize = Number(data.vsize);
+
+  if (
+    !Number.isFinite(count) ||
+    !Number.isFinite(vsize) ||
+    count < 0 ||
+    vsize < 0
+  ) {
+    return;
+  }
+
+  const now = Date.now();
+
+  const lastSample =
+    mempoolActivitySamples[mempoolActivitySamples.length - 1];
+
+  // Avoid duplicate samples recorded in the same refresh cycle.
+  if (lastSample && now - lastSample.time < 5000) {
+    return;
+  }
+
+  mempoolActivitySamples.push({
+    time: now,
+    count: count,
+    vsize: vsize
+  });
+
+  if (mempoolActivitySamples.length > MEMPOOL_ACTIVITY_LIMIT) {
+    mempoolActivitySamples.shift();
+  }
+
+  renderMempoolActivity();
+}
+
+/* =====================================================
+   13G. ACTIVITY CHART
+===================================================== */
+
+function createActivityChart(samples, key, label, unit) {
+  const wrapper = document.createElement("div");
+  wrapper.style.margin = "18px 0";
+
+  const heading = document.createElement("p");
+  heading.textContent = label;
+  heading.style.cssText = `
+    color:#38ff9c;
+    font-size:12px;
+    margin-bottom:8px;
+  `;
+
+  wrapper.appendChild(heading);
+
+  if (samples.length < 2) {
+    wrapper.appendChild(
+      createAnalyticsText(
+        "Waiting for another sample. Data refreshes approximately every 20 seconds."
+      )
+    );
+
+    return wrapper;
+  }
+
+  const values = samples.map(sample => sample[key]);
+
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const range = Math.max(1, maxValue - minValue);
+
+  const width = 700;
+  const height = 150;
+  const padding = 12;
+
+  const points = values.map((value, index) => {
+    const x = padding +
+      (index / Math.max(1, values.length - 1)) *
+      (width - padding * 2);
+
+    const y = height - padding -
+      ((value - minValue) / range) *
+      (height - padding * 2);
+
+    return {
+      x: x,
+      y: y
+    };
+  });
+
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", "100%");
+  svg.setAttribute("height", "150");
+  svg.style.display = "block";
+  svg.style.background = "rgba(2,12,8,0.65)";
+  svg.style.border = "1px solid rgba(56,255,156,0.2)";
+
+  const polyline = document.createElementNS(svgNS, "polyline");
+
+  polyline.setAttribute(
+    "points",
+    points.map(point => `${point.x},${point.y}`).join(" ")
+  );
+
+  polyline.setAttribute("fill", "none");
+  polyline.setAttribute("stroke", "#38ff9c");
+  polyline.setAttribute("stroke-width", "2");
+  polyline.setAttribute("stroke-linejoin", "round");
+  polyline.setAttribute("stroke-linecap", "round");
+
+  svg.appendChild(polyline);
+
+  const latest = points[points.length - 1];
+
+  const circle = document.createElementNS(svgNS, "circle");
+  circle.setAttribute("cx", latest.x);
+  circle.setAttribute("cy", latest.y);
+  circle.setAttribute("r", "4");
+  circle.setAttribute("fill", "#ffffff");
+
+  svg.appendChild(circle);
+  wrapper.appendChild(svg);
+
+  const rangeText = createAnalyticsText(
+    "MIN: " +
+    minValue.toLocaleString("en-US") +
+    " " + unit +
+    " | MAX: " +
+    maxValue.toLocaleString("en-US") +
+    " " + unit +
+    " | CURRENT: " +
+    values[values.length - 1].toLocaleString("en-US") +
+    " " + unit
+  );
+
+  wrapper.appendChild(rangeText);
+
+  return wrapper;
+}
+
+function renderMempoolActivity() {
+  const container = document.getElementById("mempool-activity");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  container.appendChild(
+    createAnalyticsHeading("MEMPOOL ACTIVITY")
+  );
+
+  const samples = mempoolActivitySamples;
+
+  const note = createAnalyticsText(
+    "Samples collected: " +
+    samples.length +
+    " / " +
+    MEMPOOL_ACTIVITY_LIMIT +
+    ". Sampling interval: approximately 20 seconds. Historical data begins when this page is opened."
+  );
+
+  container.appendChild(note);
+
+  if (!samples.length) {
+    container.appendChild(
+      createAnalyticsText("Waiting for the first valid mempool sample...")
+    );
+    return;
+  }
+
+  container.appendChild(
+    createActivityChart(
+      samples,
+      "count",
+      "UNCONFIRMED TRANSACTION COUNT",
+      "transactions"
+    )
+  );
+
+  container.appendChild(
+    createActivityChart(
+      samples,
+      "vsize",
+      "MEMPOOL VIRTUAL SIZE",
+      "vB"
+    )
+  );
+
+  if (samples.length >= 2) {
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+
+    const countChange = last.count - first.count;
+    const vsizeChange = last.vsize - first.vsize;
+
+    const summary = document.createElement("div");
+    summary.style.cssText = `
+      padding:12px;
+      margin-top:12px;
+      border:1px solid rgba(56,255,156,0.25);
+      background:rgba(11,36,25,0.4);
+    `;
+
+    addResultRow(
+      summary,
+      "Transaction Count Change",
+      (countChange > 0 ? "+" : "") +
+      countChange.toLocaleString("en-US")
+    );
+
+    addResultRow(
+      summary,
+      "Virtual Size Change",
+      (vsizeChange > 0 ? "+" : "") +
+      vsizeChange.toLocaleString("en-US") +
+      " vB"
+    );
+
+    container.appendChild(summary);
+  }
+}
+
+/* =====================================================
+   13H. UPDATE ALL ANALYTICS
+===================================================== */
+
+function updateMempoolAnalytics(stats, fees) {
+  if (stats && typeof stats === "object") {
+    renderFeeRateDistribution(stats);
+    renderMempoolDensity(stats);
+    recordMempoolActivity(stats);
+  }
+
+  if (fees && typeof fees === "object") {
+    renderFeePressure(fees);
+  }
+}
+
+/* =====================================================
+   14. MEMPOOL DATA REFRESH
 ===================================================== */
 
 async function loadMempoolData() {
@@ -2323,60 +2985,83 @@ async function loadMempoolData() {
     "#f7931a"
   );
 
-  const results = await Promise.allSettled([
-    loadMempoolStats(),
-    loadMempoolFees(),
-    loadRecentMempoolTransactions()
-  ]);
+  try {
+    const results = await Promise.allSettled([
+      loadMempoolStats(),
+      loadMempoolFees(),
+      loadRecentMempoolTransactions()
+    ]);
 
-  let successCount = 0;
+    let successCount = 0;
 
-  if (results[0].status === "fulfilled") {
-    renderMempoolStats(results[0].value);
-    successCount++;
-  } else {
-    console.error("Mempool stats error:", results[0].reason);
-  }
+    let statsData = null;
+    let feesData = null;
 
-  if (results[1].status === "fulfilled") {
-    renderMempoolFees(results[1].value);
-    successCount++;
-  } else {
-    console.error("Mempool fee error:", results[1].reason);
-  }
+    if (results[0].status === "fulfilled") {
+      statsData = results[0].value;
+      renderMempoolStats(statsData);
+      successCount++;
+    } else {
+      console.error("Mempool stats error:", results[0].reason);
+    }
 
-  if (results[2].status === "fulfilled") {
-    renderRecentMempoolTransactions(results[2].value);
-    successCount++;
-  } else {
-    console.error("Mempool recent transactions error:", results[2].reason);
-  }
+    if (results[1].status === "fulfilled") {
+      feesData = results[1].value;
+      renderMempoolFees(feesData);
+      successCount++;
+    } else {
+      console.error("Mempool fee error:", results[1].reason);
+    }
 
-  if (successCount === 3) {
+    if (results[2].status === "fulfilled") {
+      renderRecentMempoolTransactions(results[2].value);
+      successCount++;
+    } else {
+      console.error("Mempool recent transactions error:", results[2].reason);
+    }
+
+    try {
+      updateMempoolAnalytics(statsData, feesData);
+    } catch (analyticsError) {
+      console.error("Mempool analytics error:", analyticsError);
+    }
+
+    if (successCount === 3) {
+      setMempoolStatus(
+        "CONNECTED | MEMPOOL DATA LIVE",
+        "#38ff9c"
+      );
+    } else if (successCount > 0) {
+      setMempoolStatus(
+        "PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE",
+        "#f7931a"
+      );
+    } else {
+      setMempoolStatus(
+        "ERROR | UNABLE TO LOAD MEMPOOL DATA",
+        "#ff6464"
+      );
+    }
+
+  } catch (error) {
+    console.error("Mempool refresh error:", error);
+
     setMempoolStatus(
-      "CONNECTED | MEMPOOL DATA LIVE",
-      "#38ff9c"
-    );
-  } else if (successCount > 0) {
-    setMempoolStatus(
-      "PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE",
-      "#f7931a"
-    );
-  } else {
-    setMempoolStatus(
-      "ERROR | UNABLE TO LOAD MEMPOOL DATA",
+      "ERROR | " + error.message,
       "#ff6464"
     );
-  }
 
-  mempoolRefreshing = false;
+  } finally {
+    mempoolRefreshing = false;
+  }
 }
 
 /* =====================================================
-   12J. MEMPOOL INITIALIZATION
+   15. MEMPOOL INITIALIZATION
 ===================================================== */
 
 initializeMempoolMonitor();
+initializeMempoolAnalytics();
 
 loadMempoolData();
 
