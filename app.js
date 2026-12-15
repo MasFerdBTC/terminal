@@ -69,6 +69,7 @@ const elements = {
 
 
 
+
 function initializeMatrix() {
   const canvas = elements.matrix;
   if (!canvas) return;
@@ -82,6 +83,7 @@ function initializeMatrix() {
   let fontSize = 15;
   let columns = 0;
   let drops = [];
+  let matrixTimer = null;
 
   function resizeCanvas() {
     const isMobile = window.innerWidth <= 760;
@@ -138,11 +140,32 @@ function initializeMatrix() {
     }
   }
 
+  function startMatrix() {
+    if (matrixTimer !== null || document.hidden) return;
+
+    matrixTimer = window.setInterval(drawMatrix, 60);
+  }
+
+  function stopMatrix() {
+    if (matrixTimer !== null) {
+      window.clearInterval(matrixTimer);
+      matrixTimer = null;
+    }
+  }
+
   resizeCanvas();
 
   window.addEventListener("resize", resizeCanvas);
 
-  window.setInterval(drawMatrix, 45);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopMatrix();
+    } else {
+      startMatrix();
+    }
+  });
+
+  startMatrix();
 }
 
 
