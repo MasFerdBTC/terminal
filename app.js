@@ -569,8 +569,8 @@ function displaySearchResult(result) {
     const fee = Number(data.fee);
     const weight = Number(data.weight);
     const virtualSize = Number.isFinite(weight)
-      ? weight / 4
-      : null;
+  ? Math.ceil(weight / 4)
+  : null;
 
     const feeRate =
       Number.isFinite(fee) &&
