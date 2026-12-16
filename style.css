@@ -1618,11 +1618,25 @@ textarea:focus-visible {
 
 /* CONTENT ABOVE MATRIX */
 
+#matrix {
+  z-index: 0 !important;
+  pointer-events: none !important;
+}
+
+.scanlines {
+  z-index: 1 !important;
+  pointer-events: none !important;
+}
+
 .topbar,
-.container,
-.footer,
 .desktop-navigation,
 .mobile-bottom-nav {
+  position: relative;
+  z-index: 1000 !important;
+}
+
+.container,
+.footer {
   position: relative;
   z-index: 2;
 }
