@@ -2,404 +2,392 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#020806">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#020806">
 
-<title>MASFERDBITCOIN // Bitcoin Terminal</title>
+    <title>MASFERDBITCOIN // Bitcoin Terminal</title>
 
-<meta name="description" content="Masferd Bitcoin Terminal - Bitcoin Blockchain Explorer. Don't Trust. Verify.">
+    <meta
+        name="description"
+        content="MasferdBitcoin Terminal — Public Bitcoin Blockchain Explorer. Don't Trust. Verify."
+    >
 
-<link rel="stylesheet" href="style.css">
+    <meta name="robots" content="index, follow">
 
-<script src="app.js" defer></script>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
 </head>
 
 <body id="top">
 
-<!-- MATRIX BACKGROUND -->
-<canvas id="matrix"></canvas>
-<div class="scanlines"></div>
+    <!-- MATRIX BACKGROUND -->
+    <canvas id="matrix" aria-hidden="true"></canvas>
+    <div class="scanlines" aria-hidden="true"></div>
 
-<!-- HEADER -->
-<header class="topbar" id="home">
+    <!-- HEADER -->
+    <header class="topbar" id="home">
 
-    <a href="#top" class="brand">
-        <span class="bitcoin-symbol">₿</span>
-        MASFERDBITCOIN
-        <span class="brand-terminal">// TERMINAL GEN Z</span>
-    </a>
+        <a href="#top" class="brand" aria-label="MasferdBitcoin Terminal Home">
+            <span class="bitcoin-symbol">₿</span>
+            MASFERDBITCOIN
+            <span class="brand-terminal">// TERMINAL GEN Z</span>
+        </a>
 
-    <div class="network-indicator">
-        <span class="pulse"></span>
-        BITCOIN MAINNET
-    </div>
-
-</header>
-
-<!-- DESKTOP NAVIGATION -->
-<nav class="desktop-navigation" aria-label="Main navigation">
-  <a href="#top">HOME</a>
-  <a href="#explorer">EXPLORER</a>
-  <a href="#halving-radar">HALVING</a>
-  <a href="#blocks">BLOCKS</a>
-  <a href="#mempool-monitor">MEMPOOL</a>
-  <a href="#about">ABOUT</a>
-</nav>
-
-
-<main class="container">
-
-    <!-- HERO SECTION -->
-    <section class="hero">
-
-        <div class="terminal-command">
-            <span class="orange">root@masferdbitcoin</span>:~$ ./bitcoin-explorer
+        <div class="network-indicator">
+            <span class="pulse"></span>
+            BITCOIN MAINNET
         </div>
 
-        <h1>
-            DON'T TRUST.<br>
-            <span>VERIFY.</span>
-        </h1>
+    </header>
 
-        <p class="hero-description">
-  AKSES JARINGAN BITCOIN SECARA LANGSUNG<br>
-  TELUSURI BLOK, LACAK TRANSAKSI, DAN VERIFIKASI ALAMAT<br>
-  DATA BLOCKCHAIN PUBLIK TANPA PERANTARA
-</p>
+    <!-- DESKTOP NAVIGATION -->
+    <nav class="desktop-navigation" aria-label="Main navigation">
 
-    </section>
+        <a href="#top">HOME</a>
+        <a href="#explorer">EXPLORER</a>
+        <a href="#halving-radar">HALVING</a>
+        <a href="#blocks">BLOCKS</a>
+        <a href="#mempool-monitor">MEMPOOL</a>
+        <a href="#about">ABOUT</a>
 
+    </nav>
 
-    <!-- BLOCKCHAIN EXPLORER -->
-    <section class="terminal-panel" id="explorer">
+    <main class="container">
 
-        <div class="panel-header">
+        <!-- HERO SECTION -->
+        <section class="hero">
 
-            <h2>
-                <span class="orange">&gt;_</span>
-                BLOCKCHAIN EXPLORER
-            </h2>
+            <div class="terminal-command">
+                <span class="orange">root@masferdbitcoin</span>:~$ ./bitcoin-explorer
+            </div>
 
-            <span class="live-label">LIVE QUERY</span>
+            <h1>
+                DON'T TRUST.<br>
+                <span>VERIFY.</span>
+            </h1>
 
-        </div>
+            <p class="hero-description">
+                AKSES JARINGAN BITCOIN SECARA LANGSUNG<br>
+                TELUSURI BLOK, LACAK TRANSAKSI, DAN VERIFIKASI ALAMAT<br>
+                DATA BLOCKCHAIN PUBLIK TANPA PERANTARA
+            </p>
 
-        <form id="search-form">
+        </section>
 
-            <input
-                type="text"
-                id="search-input"
-                placeholder="Masukkan Block Height / TXID / Bitcoin Address..."
-                autocomplete="off"
-                spellcheck="false"
-                required
+        <!-- BLOCKCHAIN EXPLORER -->
+        <section class="terminal-panel" id="explorer">
+
+            <div class="panel-header">
+
+                <h2>
+                    <span class="orange">&gt;_</span>
+                    BLOCKCHAIN EXPLORER
+                </h2>
+
+                <span class="live-label">LIVE QUERY</span>
+
+            </div>
+
+            <form id="search-form">
+
+                <input
+                    type="text"
+                    id="search-input"
+                    placeholder="Masukkan Block Height / TXID / Bitcoin Address..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Search block height, transaction ID, or Bitcoin address"
+                    required
+                >
+
+                <button type="submit">
+                    EXECUTE ↗
+                </button>
+
+            </form>
+
+            <p class="search-hint">
+                Cari berdasarkan tinggi blok, Transaction ID,
+                atau alamat Bitcoin.
+            </p>
+
+            <div
+                id="search-status"
+                class="search-status"
+                aria-live="polite"
             >
-
-            <button type="submit">
-                EXECUTE ↗
-            </button>
-
-        </form>
-
-        <p class="search-hint">
-            Cari berdasarkan tinggi blok, Transaction ID,
-            atau alamat Bitcoin.
-        </p>
-
-        <div id="search-status" class="search-status" aria-live="polite">
-            Menunggu input...
-        </div>
-
-        <div id="search-result" class="search-result" hidden></div>
-
-    </section>
-
-
-    <!-- NETWORK DASHBOARD -->
-    <section class="network-section" id="network">
-
-        <div class="section-heading">
-
-            <div>
-                <p class="eyebrow">NETWORK STATUS / 01</p>
-                <h2>BITCOIN NETWORK</h2>
+                Menunggu input...
             </div>
 
-            <span class="live-label">
-                <span class="pulse"></span>
-                DATA LIVE
-            </span>
+            <div
+                id="search-result"
+                class="search-result"
+                hidden
+            ></div>
 
-        </div>
+        </section>
 
+        <!-- NETWORK DASHBOARD -->
+        <section class="network-section" id="network">
 
-        <div class="stats-grid">
+            <div class="section-heading">
 
-            <article class="stat-card">
+                <div>
+                    <p class="eyebrow">NETWORK STATUS / 01</p>
+                    <h2>BITCOIN NETWORK</h2>
+                </div>
 
-                <span class="stat-label">BLOCK HEIGHT</span>
+                <span class="live-label">
+                    <span class="pulse"></span>
+                    DATA LIVE
+                </span>
 
-                <strong id="block-height">—</strong>
-
-                <small>Blok terakhir yang diketahui</small>
-
-            </article>
-
-
-            <article class="stat-card">
-
-                <span class="stat-label">LATEST BLOCK HASH</span>
-
-                <strong id="block-hash" class="hash-value">—</strong>
-
-                <small>Identitas blok terbaru</small>
-
-            </article>
-
-
-            <article class="stat-card">
-
-                <span class="stat-label">API CONNECTION</span>
-
-                <strong id="api-status">CONNECTING</strong>
-
-                <small id="api-detail">
-                    Menghubungkan ke sumber data...
-                </small>
-
-            </article>
-
-        </div>
-
-    </section>
-
-
-    <!-- BITCOIN HALVING RADAR -->
-    <section class="halving-panel" id="halving-radar">
-
-        <div class="halving-header">
-            <div>
-                <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
-                <h2>BITCOIN HALVING RADAR</h2>
-            </div>
-            <span id="halving-status">INITIALIZING...</span>
-        </div>
-
-        <div class="halving-main">
-            <span class="halving-label">NEXT HALVING BLOCK</span>
-            <strong id="halving-target">1,050,000</strong>
-            <span class="halving-subtitle">
-                Bitcoin block subsidy reduction
-            </span>
-        </div>
-
-        <div class="halving-progress-track">
-            <div id="halving-progress-bar"></div>
-        </div>
-
-        <div class="halving-stats">
-            <div>
-                <span>CURRENT BLOCK</span>
-                <strong id="halving-current">—</strong>
-            </div>
-            <div>
-                <span>BLOCKS REMAINING</span>
-                <strong id="halving-remaining">—</strong>
-            </div>
-            <div>
-                <span>COMPLETION</span>
-                <strong id="halving-percent">—</strong>
-            </div>
-            <div>
-                <span>ESTIMATED TIME</span>
-                <strong id="halving-time">—</strong>
-            </div>
-        </div>
-
-        <div class="halving-footer">
-            <div>
-                <span>NEXT BLOCK SUBSIDY</span>
-                <strong>1.5625 BTC</strong>
-            </div>
-            <div>
-                <span>HALVING INTERVAL</span>
-                <strong>210,000 BLOCKS</strong>
-            </div>
-        </div>
-
-        <p class="halving-note">
-            Estimasi waktu menggunakan rata-rata 10 menit per blok.
-            Bukan prediksi tanggal yang pasti.
-        </p>
-
-    </section>
-
-
-    <!-- LATEST BLOCKS -->
-    <section class="blocks-section" id="blocks">
-
-        <div class="section-heading">
-
-            <div>
-                <p class="eyebrow">BLOCK FEED / 03</p>
-                <h2>LATEST BLOCKS</h2>
             </div>
 
-            <button id="refresh-button" type="button" class="refresh-button">
-                ↻ REFRESH
-            </button>
+            <div class="stats-grid">
 
-        </div>
+                <article class="stat-card">
 
+                    <span class="stat-label">BLOCK HEIGHT</span>
 
-        <div class="table-container">
+                    <strong id="block-height">—</strong>
 
-            <table>
+                    <small>Blok terakhir yang diketahui</small>
 
-                <thead>
-                    <tr>
-                        <th>HEIGHT</th>
-                        <th>BLOCK HASH</th>
-                        <th>TIME</th>
-                        <th>TX COUNT</th>
-                    </tr>
-                </thead>
+                </article>
 
-                <tbody id="blocks-body">
+                <article class="stat-card">
 
-                    <tr>
-                        <td colspan="4" class="empty-state">
-                            Mengambil data blockchain...
-                        </td>
-                    </tr>
+                    <span class="stat-label">LATEST BLOCK HASH</span>
 
-                </tbody>
+                    <strong id="block-hash" class="hash-value">—</strong>
 
-            </table>
+                    <small>Identitas blok terbaru</small>
 
-        </div>
+                </article>
 
-        <p class="data-source">
-            Data blockchain disediakan oleh Blockstream Esplora API.
-        </p>
+                <article class="stat-card">
 
-    </section>
+                    <span class="stat-label">API CONNECTION</span>
 
+                    <strong id="api-status">CONNECTING</strong>
 
-    <!-- ABOUT -->
-    <section class="about-section" id="about">
+                    <small id="api-detail">
+                        Menghubungkan ke sumber data...
+                    </small>
 
-        <p class="eyebrow">PROJECT INFORMATION / 04</p>
+                </article>
 
-        <h2>YOUR WINDOW INTO BITCOIN.</h2>
+            </div>
 
-        <p>
-    MasferdBitcoin Terminal adalah platform eksplorasi
-    blockchain Bitcoin yang menyediakan akses ke data publik
-    untuk menelusuri blok, memeriksa transaksi, dan menganalisis
-    aktivitas jaringan Bitcoin secara langsung.
-</p>
+        </section>
 
-        <div class="security-notice">
+        <!-- BITCOIN HALVING RADAR -->
+        <section class="halving-panel" id="halving-radar">
 
-            <span class="orange">SECURITY NOTICE //</span>
+            <div class="halving-header">
 
-            Jangan pernah memasukkan Seed Phrase,
-            Private Key, atau password wallet
-            ke dalam website ini.
+                <div>
+                    <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
+                    <h2>BITCOIN HALVING RADAR</h2>
+                </div>
 
-        </div>
+                <span id="halving-status">INITIALIZING...</span>
 
-    </section>
+            </div>
 
-</main>
+            <div class="halving-main">
 
+                <span class="halving-label">NEXT HALVING BLOCK</span>
 
-<!-- MOBILE BOTTOM NAVIGATION -->
-<nav class="mobile-bottom-nav" aria-label="Main navigation">
+                <strong id="halving-target">1,050,000</strong>
 
-    <a href="#top" class="mobile-nav-item">
-        <span class="nav-icon">⌂</span>
-        <span>HOME</span>
-    </a>
+                <span class="halving-subtitle">
+                    Bitcoin block subsidy reduction
+                </span>
 
-    <a href="#explorer" class="mobile-nav-item">
-        <span class="nav-icon">⌕</span>
-        <span>EXPLORER</span>
-    </a>
+            </div>
 
-    <a href="#halving-radar" class="mobile-nav-item">
-        <span class="nav-icon">◷</span>
-        <span>HALVING</span>
-    </a>
+            <div class="halving-progress-track">
+                <div id="halving-progress-bar"></div>
+            </div>
 
-    <a href="#blocks" class="mobile-nav-item">
-        <span class="nav-icon">▦</span>
-        <span>BLOCKS</span>
-    </a>
+            <div class="halving-stats">
 
-    <a href="#mempool-monitor" class="mobile-nav-item">
-        <span class="nav-icon">▤</span>
-        <span>MEMPOOL</span>
-    </a>
+                <div>
+                    <span>CURRENT BLOCK</span>
+                    <strong id="halving-current">—</strong>
+                </div>
 
-    <a href="#about" class="mobile-nav-item">
-        <span class="nav-icon">ⓘ</span>
-        <span>ABOUT</span>
-    </a>
+                <div>
+                    <span>BLOCKS REMAINING</span>
+                    <strong id="halving-remaining">—</strong>
+                </div>
 
-</nav>
+                <div>
+                    <span>COMPLETION</span>
+                    <strong id="halving-percent">—</strong>
+                </div>
 
+                <div>
+                    <span>ESTIMATED TIME</span>
+                    <strong id="halving-time">—</strong>
+                </div>
 
-<!-- FOOTER -->
-<footer class="footer">
+            </div>
 
-    <span>
-        © <span id="current-year">2026</span>
-        MASFERDBITCOIN
-    </span>
+            <div class="halving-footer">
 
-    <span>
-        LEARN · VERIFY · UNDERSTAND
-    </span>
+                <div>
+                    <span>NEXT BLOCK SUBSIDY</span>
+                    <strong>1.5625 BTC</strong>
+                </div>
 
-</footer>
+                <div>
+                    <span>HALVING INTERVAL</span>
+                    <strong>210,000 BLOCKS</strong>
+                </div>
 
-<!-- MOBILE BOTTOM NAVIGATION -->
-<nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+            </div>
 
-  <a href="#top" class="mobile-nav-item">
-    <span class="nav-icon">⌂</span>
-    <span>HOME</span>
-  </a>
+            <p class="halving-note">
+                Estimasi waktu menggunakan rata-rata 10 menit per blok.
+                Bukan prediksi tanggal yang pasti.
+            </p>
 
-  <a href="#explorer" class="mobile-nav-item">
-    <span class="nav-icon">⌕</span>
-    <span>SEARCH</span>
-  </a>
+        </section>
 
-  <a href="#halving-radar" class="mobile-nav-item">
-    <span class="nav-icon">₿</span>
-    <span>HALVING</span>
-  </a>
+        <!-- LATEST BLOCKS -->
+        <section class="blocks-section" id="blocks">
 
-  <a href="#blocks" class="mobile-nav-item">
-    <span class="nav-icon">▦</span>
-    <span>BLOCKS</span>
-  </a>
+            <div class="section-heading">
 
-  <a href="#mempool-monitor" class="mobile-nav-item">
-    <span class="nav-icon">⌁</span>
-    <span>MEMPOOL</span>
-  </a>
+                <div>
+                    <p class="eyebrow">BLOCK FEED / 03</p>
+                    <h2>LATEST BLOCKS</h2>
+                </div>
 
-  <a href="#about" class="mobile-nav-item">
-    <span class="nav-icon">ⓘ</span>
-    <span>ABOUT</span>
-  </a>
+                <button
+                    id="refresh-button"
+                    type="button"
+                    class="refresh-button"
+                >
+                    ↻ REFRESH
+                </button>
 
-</nav>
+            </div>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>HEIGHT</th>
+                            <th>BLOCK HASH</th>
+                            <th>TIME</th>
+                            <th>TX COUNT</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="blocks-body">
+
+                        <tr>
+                            <td colspan="4" class="empty-state">
+                                Mengambil data blockchain...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p class="data-source">
+                Blockchain data delivered through MasferdBitcoin API.
+                Primary and fallback data providers may be used.
+            </p>
+
+        </section>
+
+        <!-- ABOUT -->
+        <section class="about-section" id="about">
+
+            <p class="eyebrow">PROJECT INFORMATION / 04</p>
+
+            <h2>YOUR WINDOW INTO BITCOIN.</h2>
+
+            <p>
+                MasferdBitcoin Terminal adalah platform eksplorasi
+                blockchain Bitcoin yang menyediakan akses ke data publik
+                untuk menelusuri blok, memeriksa transaksi, dan menganalisis
+                aktivitas jaringan Bitcoin secara langsung.
+            </p>
+
+            <div class="security-notice">
+
+                <span class="orange">SECURITY NOTICE //</span>
+
+                Jangan pernah memasukkan Seed Phrase,
+                Private Key, atau password wallet
+                ke dalam website ini.
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- MOBILE BOTTOM NAVIGATION -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+
+        <a href="#top" class="mobile-nav-item">
+            <span class="nav-icon">⌂</span>
+            <span>HOME</span>
+        </a>
+
+        <a href="#explorer" class="mobile-nav-item">
+            <span class="nav-icon">⌕</span>
+            <span>EXPLORER</span>
+        </a>
+
+        <a href="#halving-radar" class="mobile-nav-item">
+            <span class="nav-icon">₿</span>
+            <span>HALVING</span>
+        </a>
+
+        <a href="#blocks" class="mobile-nav-item">
+            <span class="nav-icon">▦</span>
+            <span>BLOCKS</span>
+        </a>
+
+        <a href="#mempool-monitor" class="mobile-nav-item">
+            <span class="nav-icon">⌁</span>
+            <span>MEMPOOL</span>
+        </a>
+
+        <a href="#about" class="mobile-nav-item">
+            <span class="nav-icon">ⓘ</span>
+            <span>ABOUT</span>
+        </a>
+
+    </nav>
+
+    <!-- FOOTER -->
+    <footer class="footer">
+
+        <span>
+            © <span id="current-year">2026</span>
+            MASFERDBITCOIN
+        </span>
+
+        <span>
+            LEARN · VERIFY · UNDERSTAND
+        </span>
+
+    </footer>
 
 </body>
 </html>
