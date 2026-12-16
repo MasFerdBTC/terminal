@@ -76,7 +76,6 @@ const elements = {
 
 
 
-
 function initializeMatrix() {
   const canvas = elements.matrix;
   if (!canvas) return;
@@ -90,62 +89,36 @@ function initializeMatrix() {
   let fontSize = 15;
   let columns = 0;
   let drops = [];
-
-  let animationFrame = null;
-  let lastFrameTime = 0;
-
-  const isMobile = () => window.innerWidth <= 760;
-
-  const FRAME_INTERVAL = () =>
-    isMobile() ? 1000 / 24 : 1000 / 30;
-
-  const RAIN_SPEED = () =>
-    isMobile() ? 1.55 : 1.45;
+  let matrixTimer = null;
 
   function resizeCanvas() {
-    const mobile = isMobile();
+    const isMobile = window.innerWidth <= 760;
 
-    fontSize = mobile ? 16 : 15;
+    fontSize = isMobile ? 18 : 15;
 
-    const ratio = Math.min(
-      window.devicePixelRatio || 1,
-      mobile ? 1.5 : 2
-    );
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    canvas.width = Math.floor(window.innerWidth * ratio);
+    canvas.height = Math.floor(window.innerHeight * ratio);
 
-    canvas.width = Math.floor(width * ratio);
-    canvas.height = Math.floor(height * ratio);
-
-    canvas.style.width = width + "px";
-    canvas.style.height = height + "px";
+    canvas.style.width = window.innerWidth + "px";
+    canvas.style.height = window.innerHeight + "px";
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-    columns = Math.ceil(width / fontSize);
+    columns = Math.ceil(window.innerWidth / fontSize);
 
     drops = Array.from(
       { length: columns },
       () => Math.random() * -100
     );
-
-    ctx.clearRect(0, 0, width, height);
   }
 
-  function drawMatrix(deltaTime) {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+  function drawMatrix() {
+    ctx.fillStyle = "rgba(2, 8, 6, 0.12)";
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
-    const frameScale = Math.min(
-      deltaTime / FRAME_INTERVAL(),
-      2
-    );
-
-    ctx.fillStyle = "rgba(2, 8, 6, 0.09)";
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.font = "400 " + fontSize + "px monospace";
+    ctx.font = "300 " + fontSize + "px monospace";
     ctx.shadowBlur = 0;
 
     for (let i = 0; i < drops.length; i++) {
@@ -156,58 +129,34 @@ function initializeMatrix() {
       const x = i * fontSize;
       const y = drops[i] * fontSize;
 
-      ctx.fillStyle = Math.random() > 0.975
+      ctx.fillStyle = Math.random() > 0.985
         ? "#d7ffe8"
-        : "rgba(56, 255, 156, 0.88)";
+        : "rgba(56, 255, 156, 0.72)";
 
       ctx.fillText(character, x, y);
 
       if (
-        y > height &&
+        y > window.innerHeight &&
         Math.random() > 0.975
       ) {
-        drops[i] = Math.random() * -20;
+        drops[i] = 0;
       }
 
-      drops[i] += RAIN_SPEED() * frameScale;
+      drops[i]++;
     }
-  }
-
-  function animate(timestamp) {
-    if (document.hidden) {
-      animationFrame = null;
-      return;
-    }
-
-    animationFrame = window.requestAnimationFrame(animate);
-
-    if (!lastFrameTime) {
-      lastFrameTime = timestamp;
-      return;
-    }
-
-    const deltaTime = timestamp - lastFrameTime;
-
-    if (deltaTime < FRAME_INTERVAL()) return;
-
-    lastFrameTime = timestamp;
-    drawMatrix(deltaTime);
   }
 
   function startMatrix() {
-    if (animationFrame !== null || document.hidden) return;
+    if (matrixTimer !== null || document.hidden) return;
 
-    lastFrameTime = 0;
-    animationFrame = window.requestAnimationFrame(animate);
+    matrixTimer = window.setInterval(drawMatrix, 60);
   }
 
   function stopMatrix() {
-    if (animationFrame !== null) {
-      window.cancelAnimationFrame(animationFrame);
-      animationFrame = null;
+    if (matrixTimer !== null) {
+      window.clearInterval(matrixTimer);
+      matrixTimer = null;
     }
-
-    lastFrameTime = 0;
   }
 
   resizeCanvas();
@@ -224,7 +173,6 @@ function initializeMatrix() {
 
   startMatrix();
 }
-
 
 
 /* =====================================================
