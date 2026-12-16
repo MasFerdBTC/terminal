@@ -5,6 +5,7 @@
    VERSION: BLOCK INSPECTOR + ADDRESS HISTORY
             + WEIGHTED BLOCK ANALYTICS
             + MEMPOOL MONITOR + MEMPOOL ANALYTICS
+   + API SOURCE TRANSPARENCY + STALE DATA RETENTION
 ===================================================== */
 
 "use strict";
@@ -23,12 +24,17 @@ const ADDRESS_TX_LIMIT = 25;
 const BLOCK_TX_LIMIT = 25;
 
 const MEMPOOL_REFRESH_INTERVAL = 20000;
-const MEMPOOL_RECENT_LIMIT = 10;
+const MEMPOOL_RECENT_LIMIT = 5;
 const MEMPOOL_ACTIVITY_LIMIT = 60;
 
 let activeApi = API_ENDPOINTS[0];
 let currentHeight = null;
 let isRefreshing = false;
+
+let latestApiMetadata = null;
+let lastSuccessfulApiMetadata = null;
+let lastGoodBlocks = null;
+let mempoolHasGoodData = false;
 
 let currentAddress = null;
 let currentAddressHistory = [];
@@ -173,6 +179,46 @@ function initializeMatrix() {
    4. API REQUEST SYSTEM
 ===================================================== */
 
+function readApiMetadata(response) {
+  const updatedAt = response.headers.get("X-Masferd-Updated-At") || "";
+  const responseTime = Number(
+    response.headers.get("X-Masferd-Response-Time-Ms")
+  );
+
+  return {
+    provider: response.headers.get("X-Masferd-Provider") || "Unknown",
+    providerId: response.headers.get("X-Masferd-Provider-Id") || "unknown",
+    fallback: response.headers.get("X-Masferd-Fallback") === "true",
+    responseTimeMs: Number.isFinite(responseTime) ? responseTime : null,
+    updatedAt: updatedAt,
+    upstreamStatus: response.headers.get("X-Masferd-Upstream-Status") || String(response.status),
+    receivedAt: Date.now()
+  };
+}
+
+function formatApiMetadata(metadata, state = "LIVE") {
+  if (!metadata) return state + " | SOURCE: Metadata unavailable";
+
+  const provider = metadata.provider || "Unknown";
+  const responseTime = metadata.responseTimeMs == null
+    ? "Unavailable"
+    : metadata.responseTimeMs + " ms";
+  const date = metadata.updatedAt ? new Date(metadata.updatedAt) : null;
+  const updated = date && Number.isFinite(date.getTime())
+    ? date.toLocaleString()
+    : "Unavailable";
+  const sourceState = state === "STALE"
+    ? "STALE"
+    : metadata.fallback
+      ? "FALLBACK"
+      : "LIVE";
+
+  return sourceState +
+    " | SOURCE: " + provider +
+    " | RESPONSE: " + responseTime +
+    " | UPDATED: " + updated;
+}
+
 async function requestFromApi(path, apiBase) {
   const controller = new AbortController();
 
@@ -190,6 +236,13 @@ async function requestFromApi(path, apiBase) {
       signal: controller.signal,
       cache: "no-store"
     });
+
+    const metadata = readApiMetadata(response);
+    latestApiMetadata = metadata;
+
+    if (response.ok && metadata.provider !== "none") {
+      lastSuccessfulApiMetadata = metadata;
+    }
 
     if (!response.ok) {
       throw new Error("HTTP " + response.status);
@@ -258,7 +311,7 @@ function setApiStatus(status, detail) {
 
   if (status === "CONNECTED") {
     elements.apiStatus.style.color = "#38ff9c";
-  } else if (status === "CONNECTING") {
+  } else if (status === "CONNECTING" || status === "STALE") {
     elements.apiStatus.style.color = "#f7931a";
   } else {
     elements.apiStatus.style.color = "#ff6464";
@@ -313,34 +366,46 @@ async function loadBlockchainData() {
       elements.blockHash.title = hash;
     }
 
+    lastGoodBlocks = blocks;
+    const sourceMetadata = lastSuccessfulApiMetadata || latestApiMetadata;
+
     renderLatestBlocks(blocks);
 
     setApiStatus(
       "CONNECTED",
-      "Bitcoin Mainnet | " + activeApi
+      "Bitcoin Mainnet | " + activeApi + " | " +
+      formatApiMetadata(sourceMetadata)
     );
 
   } catch (error) {
     console.error("Blockchain API error:", error);
 
-    setApiStatus(
-      "ERROR",
-      error.message || "Unable to connect to Bitcoin API."
-    );
+    if (lastGoodBlocks) {
+      setApiStatus(
+        "STALE",
+        error.message + " | Showing last successful blockchain snapshot | " +
+        formatApiMetadata(lastSuccessfulApiMetadata, "STALE")
+      );
+    } else {
+      setApiStatus(
+        "ERROR",
+        error.message || "Unable to connect to Bitcoin API."
+      );
 
-    if (elements.blocksBody) {
-      elements.blocksBody.replaceChildren();
+      if (elements.blocksBody) {
+        elements.blocksBody.replaceChildren();
 
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
 
-      cell.colSpan = 4;
-      cell.className = "empty-state";
-      cell.textContent =
-        "Unable to load blockchain data. Please try again.";
+        cell.colSpan = 4;
+        cell.className = "empty-state";
+        cell.textContent =
+          "Unable to load blockchain data. No successful snapshot is available.";
 
-      row.appendChild(cell);
-      elements.blocksBody.appendChild(row);
+        row.appendChild(cell);
+        elements.blocksBody.appendChild(row);
+      }
     }
 
   } finally {
@@ -433,7 +498,6 @@ async function searchBlockchain(query) {
   }
 
   resetExplorerState();
-
   showSearchStatus("Searching Bitcoin Mainnet...");
   clearSearchResult();
 
@@ -449,7 +513,7 @@ async function searchBlockchain(query) {
     }
 
     displaySearchResult(result);
-    showSearchStatus("Search completed | " + activeApi);
+    showSearchStatus("Search completed | " + formatApiMetadata(lastSuccessfulApiMetadata));
 
   } catch (error) {
     console.error("Search error:", error);
@@ -1432,7 +1496,6 @@ function createAddressTransactionItem(tx, index) {
   const received = outputs.reduce((sum, output) => {
     if (output.scriptpubkey_address === currentAddress) {
       const value = Number(output.value);
-
       return sum + (
         Number.isFinite(value) && value >= 0 ? value : 0
       );
@@ -3036,6 +3099,7 @@ async function loadMempoolData() {
       statsData = results[0].value;
       renderMempoolStats(statsData);
       successCount++;
+      mempoolHasGoodData = true;
     } else {
       console.error("Mempool stats error:", results[0].reason);
     }
@@ -3044,6 +3108,7 @@ async function loadMempoolData() {
       feesData = results[1].value;
       renderMempoolFees(feesData);
       successCount++;
+      mempoolHasGoodData = true;
     } else {
       console.error("Mempool fee error:", results[1].reason);
     }
@@ -3051,6 +3116,7 @@ async function loadMempoolData() {
     if (results[2].status === "fulfilled") {
       renderRecentMempoolTransactions(results[2].value);
       successCount++;
+      mempoolHasGoodData = true;
     } else {
       console.error("Mempool recent transactions error:", results[2].reason);
     }
@@ -3063,12 +3129,19 @@ async function loadMempoolData() {
 
     if (successCount === 3) {
       setMempoolStatus(
-        "CONNECTED | MEMPOOL DATA LIVE",
+        "CONNECTED | MEMPOOL DATA LIVE | " +
+        formatApiMetadata(lastSuccessfulApiMetadata),
         "#38ff9c"
       );
     } else if (successCount > 0) {
       setMempoolStatus(
-        "PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE",
+        "PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE | " +
+        formatApiMetadata(lastSuccessfulApiMetadata),
+        "#f7931a"
+      );
+    } else if (mempoolHasGoodData) {
+      setMempoolStatus(
+        "STALE | REFRESH FAILED | LAST GOOD DATA RETAINED",
         "#f7931a"
       );
     } else {
@@ -3082,8 +3155,10 @@ async function loadMempoolData() {
     console.error("Mempool refresh error:", error);
 
     setMempoolStatus(
-      "ERROR | " + error.message,
-      "#ff6464"
+      mempoolHasGoodData
+        ? "STALE | " + error.message + " | LAST GOOD DATA RETAINED"
+        : "ERROR | " + error.message,
+      mempoolHasGoodData ? "#f7931a" : "#ff6464"
     );
 
   } finally {
@@ -3126,16 +3201,8 @@ async function updateHalvingRadar() {
   if (!elements.current) return;
 
   try {
-    const response = await fetch(
-      "https://masferd-btc-api.yeseetoy.workers.dev/blocks/tip/height",
-      { cache: "no-store" }
-    );
-
-    if (!response.ok) {
-      throw new Error("Blockchain API unavailable");
-    }
-
-    const currentHeight = Number(await response.text());
+    const heightText = await apiRequest("/blocks/tip/height");
+    const currentHeight = Number(heightText.trim());
 
     if (!Number.isSafeInteger(currentHeight) || currentHeight < 0) {
       throw new Error("Invalid block height");
@@ -3195,7 +3262,7 @@ async function updateHalvingRadar() {
     elements.status.textContent = "LIVE BLOCK DATA";
 
   } catch (error) {
-    elements.status.textContent = "DATA UNAVAILABLE";
+    elements.status.textContent = "STALE / DATA UNAVAILABLE";
     console.error("Halving Radar:", error);
   }
 }
