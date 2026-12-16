@@ -1579,3 +1579,162 @@ textarea:focus-visible {
    END OF SATOSHI TERMINAL DESIGN
    MASFERDBITCOIN
 ===================================================== */
+
+/* ==========================================
+   MASFERDBITCOIN — MATRIX RAIN IDENTITY
+   VISIBLE RAIN / FAST MOTION / GLASS PANELS
+========================================== */
+
+:root {
+  --matrix-green: #39ff85;
+  --matrix-glass: rgba(5, 15, 9, 0.70);
+  --matrix-border: rgba(57, 255, 133, 0.19);
+}
+
+/* MATRIX BACKGROUND */
+
+#matrix {
+  position: fixed !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  display: block;
+  opacity: 0.72 !important;
+  filter: brightness(1.65) contrast(1.25) !important;
+  pointer-events: none;
+  will-change: contents;
+}
+
+/* SCANLINES */
+
+.scanlines {
+  position: fixed !important;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.035;
+  pointer-events: none;
+}
+
+/* CONTENT ABOVE MATRIX */
+
+.topbar,
+.container,
+.footer,
+.desktop-navigation,
+.mobile-bottom-nav {
+  position: relative;
+  z-index: 2;
+}
+
+/* TRANSPARENT PANELS */
+
+.terminal-panel,
+.stat-card,
+.about-section,
+.security-notice {
+  background: var(--matrix-glass) !important;
+  border-color: var(--matrix-border);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.20);
+}
+
+/* TABLE TRANSPARENCY */
+
+.table-container {
+  background: rgba(3, 12, 7, 0.55) !important;
+  border-color: rgba(57, 255, 133, 0.20);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+table {
+  background: transparent !important;
+}
+
+thead {
+  background: rgba(28, 75, 43, 0.48) !important;
+}
+
+tbody {
+  background: rgba(2, 10, 5, 0.28);
+}
+
+th,
+td {
+  background: transparent;
+  border-bottom-color: rgba(57, 255, 133, 0.12);
+}
+
+tbody tr:hover {
+  background: rgba(57, 255, 133, 0.09) !important;
+}
+
+/* DYNAMIC DATA TABLES */
+
+#search-result table,
+#block-inspector table,
+#mempool-monitor table,
+#mempool-analytics table {
+  background: rgba(3, 12, 7, 0.48) !important;
+}
+
+#search-result th,
+#block-inspector th,
+#mempool-monitor th,
+#mempool-analytics th {
+  background: rgba(28, 75, 43, 0.45) !important;
+}
+
+/* KEEP DATA READABLE */
+
+.stat-card h3,
+.stat-card strong,
+.hash-value,
+td,
+th {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+#search-result,
+#block-inspector,
+#mempool-monitor,
+#mempool-analytics {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* HEADER GLASS */
+
+.topbar {
+  background: rgba(3, 10, 6, 0.84) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.desktop-navigation,
+.mobile-bottom-nav {
+  background: rgba(3, 10, 6, 0.82) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* MOBILE: RAIN REMAINS VISIBLE DURING SCROLL */
+
+@media (max-width: 760px) {
+  #matrix {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    opacity: 0.78 !important;
+    filter: brightness(1.8) contrast(1.3) !important;
+  }
+
+  .terminal-panel,
+  .stat-card,
+  .table-container {
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+}
