@@ -1580,9 +1580,9 @@ textarea:focus-visible {
    MASFERDBITCOIN
 ===================================================== */
 
+
 /* ==========================================
    MASFERDBITCOIN — MATRIX RAIN IDENTITY
-   VISIBLE RAIN / FAST MOTION / GLASS PANELS
 ========================================== */
 
 :root {
@@ -1598,12 +1598,11 @@ textarea:focus-visible {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 0;
+  z-index: 0 !important;
   display: block;
   opacity: 0.72 !important;
   filter: brightness(1.65) contrast(1.25) !important;
-  pointer-events: none;
-  will-change: contents;
+  pointer-events: none !important;
 }
 
 /* SCANLINES */
@@ -1611,28 +1610,18 @@ textarea:focus-visible {
 .scanlines {
   position: fixed !important;
   inset: 0;
-  z-index: 1;
-  opacity: 0.035;
-  pointer-events: none;
-}
-
-/* CONTENT ABOVE MATRIX */
-
-#matrix {
-  z-index: 0 !important;
-  pointer-events: none !important;
-}
-
-.scanlines {
   z-index: 1 !important;
+  opacity: 0.035;
   pointer-events: none !important;
 }
+
+/* CONTENT LAYERS */
 
 .topbar,
 .desktop-navigation,
 .mobile-bottom-nav {
   position: relative;
-  z-index: 1000 !important;
+  z-index: 10;
 }
 
 .container,
@@ -1641,7 +1630,7 @@ textarea:focus-visible {
   z-index: 2;
 }
 
-/* TRANSPARENT PANELS */
+/* PANELS */
 
 .terminal-panel,
 .stat-card,
@@ -1654,7 +1643,7 @@ textarea:focus-visible {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.20);
 }
 
-/* TABLE TRANSPARENCY */
+/* TABLES */
 
 .table-container {
   background: rgba(3, 12, 7, 0.55) !important;
@@ -1685,7 +1674,7 @@ tbody tr:hover {
   background: rgba(57, 255, 133, 0.09) !important;
 }
 
-/* DYNAMIC DATA TABLES */
+/* DYNAMIC TABLES */
 
 #search-result table,
 #block-inspector table,
@@ -1701,7 +1690,7 @@ tbody tr:hover {
   background: rgba(28, 75, 43, 0.45) !important;
 }
 
-/* KEEP DATA READABLE */
+/* TEXT READABILITY */
 
 .stat-card h3,
 .stat-card strong,
@@ -1709,13 +1698,6 @@ tbody tr:hover {
 td,
 th {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-}
-
-#search-result,
-#block-inspector,
-#mempool-monitor,
-#mempool-analytics {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 /* HEADER GLASS */
@@ -1733,7 +1715,7 @@ th {
   -webkit-backdrop-filter: blur(8px);
 }
 
-/* MOBILE: RAIN REMAINS VISIBLE DURING SCROLL */
+/* MOBILE */
 
 @media (max-width: 760px) {
   #matrix {
