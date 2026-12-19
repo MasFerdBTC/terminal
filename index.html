@@ -1,393 +1,3146 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#020806">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020806">
+  <title>MASFERDBITCOIN // Bitcoin Terminal</title>
+  <meta name="description" content="MasferdBitcoin Terminal — Public Bitcoin Blockchain Explorer. Don't Trust. Verify.">
+  <meta name="robots" content="index, follow">
 
-    <title>MASFERDBITCOIN // Bitcoin Terminal</title>
+  <style>
+    /* =====================================================
+       01. DESIGN SYSTEM
+    ===================================================== */
+    :root {
+      color-scheme: dark;
 
-    <meta
-        name="description"
-        content="MasferdBitcoin Terminal — Public Bitcoin Blockchain Explorer. Don't Trust. Verify."
-    >
+      --bg: #030605;
+      --bg-secondary: #060c08;
+      --bg-tertiary: #09130d;
 
-    <meta name="robots" content="index, follow">
+      --panel: rgba(8, 17, 11, 0.96);
+      --panel-light: rgba(12, 24, 16, 0.96);
+      --panel-hover: rgba(15, 31, 20, 0.98);
 
-    <link rel="stylesheet" href="style.css">
-    <script src="app.js" defer></script>
+      --green: #39ff9c;
+      --green-soft: #20df82;
+      --green-dim: #168b56;
+      --green-muted: #86b99c;
+
+      --orange: #f7931a;
+      --red: #ff6262;
+      --yellow: #ffd166;
+      --blue: #65baff;
+
+      --text: #e5f4e9;
+      --muted: #82988a;
+      --muted-dark: #506458;
+
+      --border: rgba(57, 255, 156, 0.14);
+      --border-strong: rgba(57, 255, 156, 0.30);
+
+      --glow: 0 0 25px rgba(57, 255, 156, 0.08);
+      --shadow: 0 15px 40px rgba(0, 0, 0, 0.35);
+
+      --radius: 10px;
+      --radius-small: 6px;
+      --content-width: 1240px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    /* =====================================================
+       02. RESET & BASE
+    ===================================================== */
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 112px;
+      scrollbar-color: #185b3b #030605;
+      scrollbar-width: thin;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background:
+        radial-gradient(ellipse at 50% -10%, rgba(24, 92, 53, 0.19), transparent 48%),
+        linear-gradient(180deg, #050a07 0%, #030605 45%, #020403 100%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    a {
+      color: var(--green);
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    a:hover {
+      color: #b1ffd2;
+    }
+
+    ::selection {
+      background: rgba(57, 255, 156, 0.25);
+      color: #ffffff;
+    }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #030605; }
+    ::-webkit-scrollbar-thumb { background: #185b3b; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--green-dim); }
+
+    svg.icon {
+      width: 14px;
+      height: 14px;
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    svg.icon-lg {
+      width: 18px;
+      height: 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .is-spinning svg.icon {
+      animation: spin 0.9s linear infinite;
+    }
+
+    /* =====================================================
+       03. MATRIX BACKGROUND & SCANLINES
+    ===================================================== */
+    #matrix {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.30;
+      pointer-events: none;
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.025;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 3px,
+        rgba(0, 0, 0, 0.45) 4px
+      );
+    }
+
+    /* =====================================================
+       04. MAIN LAYOUT
+    ===================================================== */
+    .topbar,
+    .desktop-navigation,
+    .container,
+    .footer {
+      position: relative;
+      z-index: 2;
+    }
+
+    .container {
+      width: min(var(--content-width), calc(100% - 48px));
+      margin: 0 auto;
+    }
+
+    #top, #explorer, #network, #halving-radar, #blocks,
+    #mempool-monitor, #mempool-analytics, #about {
+      scroll-margin-top: 118px;
+    }
+
+    /* =====================================================
+       05. HEADER & NAVIGATION
+    ===================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 66px;
+      padding: 12px max(24px, calc((100% - var(--content-width)) / 2));
+      border-bottom: 1px solid var(--border-strong);
+      background: rgba(3, 9, 6, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--green);
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      min-width: 0;
+    }
+
+    .bitcoin-symbol {
+      color: var(--orange);
+      font-size: 28px;
+      line-height: 1;
+      text-shadow: 0 0 18px rgba(247, 147, 26, 0.35);
+    }
+
+    .brand-terminal {
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      white-space: nowrap;
+    }
+
+    .network-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--green);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pulse {
+      width: 8px;
+      height: 8px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+      animation: terminal-pulse 1.8s infinite;
+    }
+
+    @keyframes terminal-pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 12px var(--green); }
+      50% { opacity: 0.35; box-shadow: 0 0 3px var(--green); }
+    }
+
+    .desktop-navigation {
+      position: sticky;
+      top: 66px;
+      z-index: 25;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 9px 20px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(3, 8, 5, 0.97);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .desktop-navigation a {
+      padding: 7px 16px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      transition: all 0.2s ease;
+    }
+
+    .desktop-navigation a:hover,
+    .desktop-navigation a.active {
+      color: var(--green);
+      border-color: var(--border-strong);
+      background: rgba(57, 255, 156, 0.08);
+    }
+
+    /* =====================================================
+       06. HERO
+    ===================================================== */
+    .hero {
+      padding: 88px 0 56px;
+      text-align: center;
+    }
+
+    .terminal-command {
+      display: inline-block;
+      margin-bottom: 20px;
+      padding: 7px 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: 30px;
+      background: rgba(57, 255, 156, 0.055);
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      box-shadow: 0 0 20px rgba(57, 255, 156, 0.04);
+    }
+
+    .hero h1 {
+      margin: 0;
+      color: var(--green);
+      font-size: clamp(36px, 6vw, 72px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: 1px;
+      text-shadow: 0 0 35px rgba(57, 255, 156, 0.18);
+    }
+
+    .orange {
+      color: var(--orange);
+      text-shadow: 0 0 20px rgba(247, 147, 26, 0.23);
+    }
+
+    .hero-description {
+      max-width: 680px;
+      margin: 22px auto 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.85;
+    }
+
+    /* =====================================================
+       07. PANELS & HEADINGS
+    ===================================================== */
+    .terminal-panel,
+    .stat-card,
+    .halving-panel,
+    .mempool-panel {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: linear-gradient(145deg, rgba(12, 25, 16, 0.97), rgba(5, 12, 8, 0.98));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .terminal-panel::before,
+    .halving-panel::before,
+    .mempool-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 68px;
+      height: 2px;
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(57, 255, 156, 0.5);
+    }
+
+    .terminal-panel,
+    .mempool-panel {
+      margin: 34px 0;
+      padding: 26px;
+    }
+
+    .terminal-panel:hover,
+    .mempool-panel:hover,
+    .halving-panel:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow), 0 0 25px rgba(57, 255, 156, 0.04);
+    }
+
+    .panel-header,
+    .halving-header,
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px 16px;
+    }
+
+    .panel-header,
+    .halving-header {
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-heading {
+      align-items: flex-end;
+      margin-bottom: 20px;
+    }
+
+    .panel-header h2,
+    .halving-header h2,
+    .section-heading h2 {
+      margin: 4px 0 0;
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      line-height: 1.25;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 14px;
+      letter-spacing: 1.2px;
+    }
+
+    .eyebrow {
+      margin: 0;
+      color: var(--green-soft);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      line-height: 1.2;
+    }
+
+    .panel-subtitle {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .live-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: rgba(57, 255, 156, 0.05);
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .live-label.is-stale {
+      color: var(--orange);
+      border-color: rgba(247, 147, 26, 0.4);
+      background: rgba(247, 147, 26, 0.08);
+    }
+
+    .live-label.is-error {
+      color: var(--red);
+      border-color: rgba(255, 98, 98, 0.4);
+      background: rgba(255, 98, 98, 0.08);
+    }
+
+    /* =====================================================
+       08. SEARCH EXPLORER
+    ===================================================== */
+    #search-form {
+      display: flex;
+      gap: 12px;
+    }
+
+    #search-input {
+      width: 100%;
+      min-width: 0;
+      padding: 15px 17px;
+      outline: none;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-small);
+      background: rgba(0, 0, 0, 0.42);
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 13px;
+      transition: all 0.2s ease;
+    }
+
+    #search-input::placeholder {
+      color: var(--muted-dark);
+    }
+
+    #search-input:focus {
+      border-color: var(--green);
+      background: rgba(0, 0, 0, 0.65);
+      box-shadow: 0 0 0 3px rgba(57, 255, 156, 0.08);
+    }
+
+    .btn-terminal,
+    #search-form button,
+    .refresh-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 11px 18px;
+      border: 1px solid var(--green);
+      border-radius: var(--radius-small);
+      background: rgba(57, 255, 156, 0.09);
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    #search-form button {
+      padding: 13px 22px;
+      font-size: 11px;
+    }
+
+    .btn-terminal:hover,
+    #search-form button:hover,
+    .refresh-button:hover {
+      background: var(--green);
+      color: #031008;
+      box-shadow: 0 0 20px rgba(57, 255, 156, 0.2);
+    }
+
+    .search-hint {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .search-status {
+      min-height: 20px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+
+    #search-result {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      overflow-wrap: anywhere;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    #search-result h3,
+    #search-result h4 {
+      color: var(--green);
+      margin: 18px 0 10px;
+    }
+
+    #search-result p {
+      margin: 6px 0;
+      line-height: 1.55;
+    }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--green);
+      cursor: pointer;
+      font-family: var(--mono);
+      text-align: left;
+      overflow-wrap: anywhere;
+      text-decoration: underline;
+      text-decoration-color: rgba(57, 255, 156, 0.35);
+      text-underline-offset: 2px;
+    }
+
+    .link-btn:hover {
+      color: #ffffff;
+      text-decoration-color: #ffffff;
+    }
+
+    .nav-actions {
+      margin: 18px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .detail-card {
+      border: 1px solid rgba(57, 255, 156, 0.22);
+      border-radius: var(--radius-small);
+      padding: 13px 15px;
+      margin: 10px 0;
+      background: rgba(11, 36, 25, 0.32);
+      overflow-wrap: anywhere;
+    }
+
+    .analytics-box {
+      border: 1px solid rgba(57, 255, 156, 0.38);
+      border-radius: var(--radius-small);
+      padding: 16px;
+      margin: 18px 0;
+      background: rgba(11, 36, 25, 0.45);
+    }
+
+    .analytics-box h4 {
+      margin-top: 0 !important;
+    }
+
+    /* =====================================================
+       09. NETWORK STATISTICS
+    ===================================================== */
+    .network-section,
+    .blocks-section {
+      margin: 50px 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 17px;
+    }
+
+    .stat-card {
+      min-width: 0;
+      padding: 23px;
+    }
+
+    .stat-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 48px;
+      height: 2px;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(57, 255, 156, 0.4);
+    }
+
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-strong);
+      background: var(--panel-hover);
+      box-shadow: var(--glow);
+    }
+
+    .stat-label {
+      display: block;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+
+    .stat-card strong {
+      display: block;
+      margin: 0 0 8px;
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: clamp(20px, 2.8vw, 28px);
+      font-weight: 900;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .stat-card small {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .hash-value {
+      font-size: 12px !important;
+      line-height: 1.65 !important;
+      word-break: break-all;
+    }
+
+    #api-status {
+      font-size: 20px;
+    }
+
+    /* =====================================================
+       10. HALVING RADAR
+    ===================================================== */
+    .halving-panel {
+      margin: 38px 0;
+      padding: 26px;
+      background:
+        radial-gradient(ellipse at 95% 0%, rgba(57, 255, 156, 0.11), transparent 55%),
+        linear-gradient(145deg, #0c1b12, #050b07);
+    }
+
+    #halving-status {
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+
+    .halving-main {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 22px 0 20px;
+    }
+
+    .halving-label,
+    .halving-subtitle {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1.4px;
+    }
+
+    .halving-main strong {
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: clamp(32px, 6.5vw, 54px);
+      line-height: 1.15;
+      text-shadow: 0 0 22px rgba(57, 255, 156, 0.23);
+    }
+
+    .halving-progress-track {
+      width: 100%;
+      height: 11px;
+      overflow: hidden;
+      border: 1px solid rgba(57, 255, 156, 0.16);
+      border-radius: 20px;
+      background: #14251a;
+    }
+
+    #halving-progress-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #168b56, #20df82, #39ff9c);
+      box-shadow: 0 0 15px rgba(57, 255, 156, 0.5);
+      transition: width 0.8s ease;
+    }
+
+    .halving-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .halving-stats div,
+    .halving-footer div {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .halving-stats span,
+    .halving-footer span {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1px;
+    }
+
+    .halving-stats strong {
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 18px;
+      overflow-wrap: anywhere;
+    }
+
+    .halving-footer {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .halving-footer strong {
+      color: var(--orange);
+      font-family: var(--mono);
+      font-size: 17px;
+    }
+
+    .halving-note {
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.7;
+    }
+
+    /* =====================================================
+       11. LATEST BLOCKS TABLE
+    ===================================================== */
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: rgba(4, 11, 7, 0.92);
+      scrollbar-width: thin;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+      text-align: left;
+    }
+
+    thead {
+      background: rgba(57, 255, 156, 0.065);
+      color: var(--green);
+    }
+
+    th, td {
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(57, 255, 156, 0.09);
+      white-space: nowrap;
+    }
+
+    th {
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+
+    tbody tr {
+      transition: background 0.18s ease;
+    }
+
+    tbody tr:hover {
+      background: rgba(57, 255, 156, 0.05);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .hash-short {
+      color: var(--green-muted);
+      font-size: 11px;
+    }
+
+    .empty-state {
+      padding: 28px;
+      color: var(--muted);
+      text-align: center;
+      white-space: normal;
+    }
+
+    /* =====================================================
+       12. MEMPOOL MONITOR & ANALYTICS
+    ===================================================== */
+    .mempool-status {
+      font-family: var(--mono);
+      font-size: 11px;
+      margin: 0;
+      color: var(--orange);
+      overflow-wrap: anywhere;
+    }
+
+    .mempool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .mempool-fees-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .metric-card {
+      padding: 14px 15px;
+      border: 1px solid rgba(57, 255, 156, 0.22);
+      border-radius: var(--radius-small);
+      background: rgba(11, 36, 25, 0.45);
+      min-width: 0;
+    }
+
+    .metric-card .metric-label {
+      margin: 0 0 8px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.8px;
+    }
+
+    .metric-card strong {
+      display: block;
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 19px;
+      overflow-wrap: anywhere;
+    }
+
+    .fee-card {
+      padding: 15px;
+      border-radius: var(--radius-small);
+      background: rgba(11, 36, 25, 0.42);
+      border: 1px solid var(--border-strong);
+    }
+
+    .fee-card p {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+    }
+
+    .fee-card strong {
+      display: block;
+      font-family: var(--mono);
+      font-size: 20px;
+      margin: 8px 0;
+      color: var(--text);
+    }
+
+    .fee-card small {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .mempool-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 22px 0;
+    }
+
+    .sub-heading {
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      letter-spacing: 0.6px;
+    }
+
+    .analytics-block {
+      margin: 18px 0;
+      padding: 16px;
+      border: 1px solid rgba(57, 255, 156, 0.2);
+      border-radius: var(--radius-small);
+      background: rgba(11, 36, 25, 0.22);
+    }
+
+    .analytics-text {
+      color: #a9c7b6;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.65;
+      margin: 8px 0 0;
+      overflow-wrap: anywhere;
+    }
+
+    .hist-row {
+      margin: 13px 0;
+    }
+
+    .hist-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+
+    .hist-track {
+      height: 11px;
+      width: 100%;
+      background: #102219;
+      border: 1px solid rgba(57, 255, 156, 0.16);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .hist-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #12b866, #39ff9c);
+      box-shadow: 0 0 8px rgba(57, 255, 156, 0.25);
+    }
+
+    .pressure-banner {
+      padding: 16px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-small);
+      background: rgba(2, 12, 8, 0.65);
+      border: 1px solid var(--border-strong);
+    }
+
+    .pressure-banner strong {
+      display: block;
+      font-family: var(--mono);
+      font-size: 26px;
+      margin: 6px 0;
+    }
+
+    .chart-wrapper {
+      margin: 16px 0;
+    }
+
+    .chart-wrapper svg {
+      display: block;
+      width: 100%;
+      height: 150px;
+      background: rgba(2, 12, 8, 0.65);
+      border: 1px solid rgba(57, 255, 156, 0.2);
+      border-radius: var(--radius-small);
+    }
+
+    /* =====================================================
+       13. ABOUT, SECURITY & FOOTER
+    ===================================================== */
+    .about-section {
+      margin: 54px 0 36px;
+      padding: 28px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green);
+      border-radius: var(--radius);
+      background: rgba(8, 18, 11, 0.88);
+    }
+
+    .about-section h2 {
+      margin: 6px 0 12px;
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .about-section p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.85;
+      margin: 0;
+    }
+
+    .security-notice {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border: 1px solid rgba(247, 147, 26, 0.30);
+      border-radius: var(--radius-small);
+      background: rgba(35, 24, 10, 0.28);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.75;
+    }
+
+    .data-source {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .footer {
+      margin-top: 64px;
+      padding: 26px 20px;
+      border-top: 1px solid var(--border);
+      background: rgba(2, 7, 4, 0.97);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+      text-align: center;
+    }
+
+    button:disabled { cursor: not-allowed; opacity: 0.45; }
+    input:disabled { cursor: not-allowed; opacity: 0.6; }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
+
+    /* =====================================================
+       14. MOBILE BOTTOM NAVIGATION
+    ===================================================== */
+    .mobile-bottom-nav {
+      display: none;
+    }
+
+    /* =====================================================
+       15. RESPONSIVE
+    ===================================================== */
+    @media (max-width: 960px) {
+      .container { width: calc(100% - 36px); }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .halving-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { padding: 70px 0 46px; }
+    }
+
+    @media (max-width: 760px) {
+      body { padding-bottom: 84px; }
+      .topbar { min-height: 58px; padding: 11px 16px; }
+      .brand { font-size: 12px; gap: 7px; }
+      .brand-terminal { display: none; }
+      .desktop-navigation { display: none; }
+      .hero { padding: 54px 0 36px; }
+      .hero-description { font-size: 12px; }
+      .terminal-panel, .mempool-panel, .halving-panel { padding: 18px; margin: 26px 0; }
+      .network-section, .blocks-section { margin: 38px 0; }
+      .section-heading { align-items: center; }
+      .section-heading h2 { font-size: 15px; }
+      th, td { padding: 12px 13px; font-size: 11px; }
+
+      .mobile-bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 9999;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        padding: 9px 4px calc(9px + env(safe-area-inset-bottom));
+        border-top: 1px solid rgba(57, 255, 156, 0.3);
+        background: rgba(2, 8, 5, 0.97);
+        box-shadow: 0 -5px 25px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+      }
+
+      .mobile-nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-width: 0;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 8px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+      }
+
+      .mobile-nav-item svg.icon {
+        color: var(--green);
+        width: 18px;
+        height: 18px;
+      }
+
+      .mobile-nav-item.active,
+      .mobile-nav-item:hover {
+        color: var(--green);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .container { width: calc(100% - 24px); }
+      .bitcoin-symbol { font-size: 22px; }
+      .network-indicator { font-size: 8px; letter-spacing: 0.7px; }
+      .stats-grid { grid-template-columns: 1fr; gap: 12px; }
+      #search-form { flex-direction: column; }
+      #search-form button { width: 100%; }
+      .about-section { padding: 20px; }
+      .footer { margin-top: 44px; padding: 22px 14px; }
+    }
+
+    @media (max-width: 360px) {
+      .halving-stats { grid-template-columns: 1fr; }
+      .mobile-nav-item { font-size: 7px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
 </head>
 
 <body id="top">
 
-    <!-- MATRIX BACKGROUND -->
-    <canvas id="matrix" aria-hidden="true"></canvas>
-    <div class="scanlines" aria-hidden="true"></div>
+  <!-- MATRIX BACKGROUND -->
+  <canvas id="matrix" aria-hidden="true"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
 
-    <!-- HEADER -->
-    <header class="topbar" id="home">
+  <!-- HEADER -->
+  <header class="topbar" id="home">
+    <a href="#top" class="brand" aria-label="MasferdBitcoin Terminal Home">
+      <span class="bitcoin-symbol">₿</span>
+      <span>MASFERDBITCOIN</span>
+      <span class="brand-terminal">// TERMINAL GEN Z</span>
+    </a>
+    <div class="network-indicator">
+      <span class="pulse"></span>
+      BITCOIN MAINNET
+    </div>
+  </header>
 
-        <a href="#top" class="brand" aria-label="MasferdBitcoin Terminal Home">
-            <span class="bitcoin-symbol">₿</span>
-            MASFERDBITCOIN
-            <span class="brand-terminal">// TERMINAL GEN Z</span>
-        </a>
+  <!-- DESKTOP NAVIGATION -->
+  <nav class="desktop-navigation" aria-label="Main navigation">
+    <a href="#top" class="active">HOME</a>
+    <a href="#explorer">EXPLORER</a>
+    <a href="#halving-radar">HALVING</a>
+    <a href="#blocks">BLOCKS</a>
+    <a href="#mempool-monitor">MEMPOOL</a>
+    <a href="#about">ABOUT</a>
+  </nav>
 
-        <div class="network-indicator">
-            <span class="pulse"></span>
-            BITCOIN MAINNET
+  <main class="container">
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="terminal-command">
+        <span class="orange">root@masferdbitcoin</span>:~$ ./bitcoin-explorer
+      </div>
+      <h1>DON'T TRUST.<br><span>VERIFY.</span></h1>
+      <p class="hero-description">
+        AKSES JARINGAN BITCOIN SECARA LANGSUNG<br>
+        TELUSURI BLOK, LACAK TRANSAKSI, DAN VERIFIKASI ALAMAT<br>
+        DATA BLOCKCHAIN PUBLIK TANPA PERANTARA
+      </p>
+    </section>
+
+    <!-- BLOCKCHAIN EXPLORER -->
+    <section class="terminal-panel" id="explorer">
+      <div class="panel-header">
+        <h2><span class="orange">&gt;_</span> BLOCKCHAIN EXPLORER</h2>
+        <span class="live-label">LIVE QUERY</span>
+      </div>
+
+      <form id="search-form">
+        <input
+          type="text"
+          id="search-input"
+          placeholder="Masukkan Block Height / TXID / Bitcoin Address..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search block height, transaction ID, or Bitcoin address"
+          required
+        >
+        <button type="submit">
+          EXECUTE
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M7 7h10v10"/></svg>
+        </button>
+      </form>
+
+      <p class="search-hint">
+        Cari berdasarkan tinggi blok, Transaction ID (TXID), atau alamat Bitcoin.
+      </p>
+      <div id="search-status" class="search-status" aria-live="polite">Menunggu input...</div>
+      <div id="search-result" class="search-result" hidden></div>
+    </section>
+
+    <!-- NETWORK DASHBOARD -->
+    <section class="network-section" id="network">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">NETWORK STATUS / 01</p>
+          <h2>BITCOIN NETWORK</h2>
         </div>
-
-    </header>
-
-    <!-- DESKTOP NAVIGATION -->
-    <nav class="desktop-navigation" aria-label="Main navigation">
-
-        <a href="#top">HOME</a>
-        <a href="#explorer">EXPLORER</a>
-        <a href="#halving-radar">HALVING</a>
-        <a href="#blocks">BLOCKS</a>
-        <a href="#mempool-monitor">MEMPOOL</a>
-        <a href="#about">ABOUT</a>
-
-    </nav>
-
-    <main class="container">
-
-        <!-- HERO SECTION -->
-        <section class="hero">
-
-            <div class="terminal-command">
-                <span class="orange">root@masferdbitcoin</span>:~$ ./bitcoin-explorer
-            </div>
-
-            <h1>
-                DON'T TRUST.<br>
-                <span>VERIFY.</span>
-            </h1>
-
-            <p class="hero-description">
-                AKSES JARINGAN BITCOIN SECARA LANGSUNG<br>
-                TELUSURI BLOK, LACAK TRANSAKSI, DAN VERIFIKASI ALAMAT<br>
-                DATA BLOCKCHAIN PUBLIK TANPA PERANTARA
-            </p>
-
-        </section>
-
-        <!-- BLOCKCHAIN EXPLORER -->
-        <section class="terminal-panel" id="explorer">
-
-            <div class="panel-header">
-
-                <h2>
-                    <span class="orange">&gt;_</span>
-                    BLOCKCHAIN EXPLORER
-                </h2>
-
-                <span class="live-label">LIVE QUERY</span>
-
-            </div>
-
-            <form id="search-form">
-
-                <input
-                    type="text"
-                    id="search-input"
-                    placeholder="Masukkan Block Height / TXID / Bitcoin Address..."
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label="Search block height, transaction ID, or Bitcoin address"
-                    required
-                >
-
-                <button type="submit">
-                    EXECUTE ↗
-                </button>
-
-            </form>
-
-            <p class="search-hint">
-                Cari berdasarkan tinggi blok, Transaction ID,
-                atau alamat Bitcoin.
-            </p>
-
-            <div
-                id="search-status"
-                class="search-status"
-                aria-live="polite"
-            >
-                Menunggu input...
-            </div>
-
-            <div
-                id="search-result"
-                class="search-result"
-                hidden
-            ></div>
-
-        </section>
-
-        <!-- NETWORK DASHBOARD -->
-        <section class="network-section" id="network">
-
-            <div class="section-heading">
-
-                <div>
-                    <p class="eyebrow">NETWORK STATUS / 01</p>
-                    <h2>BITCOIN NETWORK</h2>
-                </div>
-
-                <span class="live-label">
-                    <span class="pulse"></span>
-                    DATA LIVE
-                </span>
-
-            </div>
-
-            <div class="stats-grid">
-
-                <article class="stat-card">
-
-                    <span class="stat-label">BLOCK HEIGHT</span>
-
-                    <strong id="block-height">—</strong>
-
-                    <small>Blok terakhir yang diketahui</small>
-
-                </article>
-
-                <article class="stat-card">
-
-                    <span class="stat-label">LATEST BLOCK HASH</span>
-
-                    <strong id="block-hash" class="hash-value">—</strong>
-
-                    <small>Identitas blok terbaru</small>
-
-                </article>
-
-                <article class="stat-card">
-
-                    <span class="stat-label">API CONNECTION</span>
-
-                    <strong id="api-status">CONNECTING</strong>
-
-                    <small id="api-detail">
-                        Menghubungkan ke sumber data...
-                    </small>
-
-                </article>
-
-            </div>
-
-        </section>
-
-        <!-- BITCOIN HALVING RADAR -->
-        <section class="halving-panel" id="halving-radar">
-
-            <div class="halving-header">
-
-                <div>
-                    <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
-                    <h2>BITCOIN HALVING RADAR</h2>
-                </div>
-
-                <span id="halving-status">INITIALIZING...</span>
-
-            </div>
-
-            <div class="halving-main">
-
-                <span class="halving-label">NEXT HALVING BLOCK</span>
-
-                <strong id="halving-target">1,050,000</strong>
-
-                <span class="halving-subtitle">
-                    Bitcoin block subsidy reduction
-                </span>
-
-            </div>
-
-            <div class="halving-progress-track">
-                <div id="halving-progress-bar"></div>
-            </div>
-
-            <div class="halving-stats">
-
-                <div>
-                    <span>CURRENT BLOCK</span>
-                    <strong id="halving-current">—</strong>
-                </div>
-
-                <div>
-                    <span>BLOCKS REMAINING</span>
-                    <strong id="halving-remaining">—</strong>
-                </div>
-
-                <div>
-                    <span>COMPLETION</span>
-                    <strong id="halving-percent">—</strong>
-                </div>
-
-                <div>
-                    <span>ESTIMATED TIME</span>
-                    <strong id="halving-time">—</strong>
-                </div>
-
-            </div>
-
-            <div class="halving-footer">
-
-                <div>
-                    <span>NEXT BLOCK SUBSIDY</span>
-                    <strong>1.5625 BTC</strong>
-                </div>
-
-                <div>
-                    <span>HALVING INTERVAL</span>
-                    <strong>210,000 BLOCKS</strong>
-                </div>
-
-            </div>
-
-            <p class="halving-note">
-                Estimasi waktu menggunakan rata-rata 10 menit per blok.
-                Bukan prediksi tanggal yang pasti.
-            </p>
-
-        </section>
-
-        <!-- LATEST BLOCKS -->
-        <section class="blocks-section" id="blocks">
-
-            <div class="section-heading">
-
-                <div>
-                    <p class="eyebrow">BLOCK FEED / 03</p>
-                    <h2>LATEST BLOCKS</h2>
-                </div>
-
-                <button
-                    id="refresh-button"
-                    type="button"
-                    class="refresh-button"
-                >
-                    ↻ REFRESH
-                </button>
-
-            </div>
-
-            <div class="table-container">
-
-                <table>
-
-                    <thead>
-                        <tr>
-                            <th>HEIGHT</th>
-                            <th>BLOCK HASH</th>
-                            <th>TIME</th>
-                            <th>TX COUNT</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="blocks-body">
-
-                        <tr>
-                            <td colspan="4" class="empty-state">
-                                Mengambil data blockchain...
-                            </td>
-                        </tr>
-
-                    </tbody>
-
-                </table>
-
-            </div>
-
-            <p class="data-source">
-                Blockchain data delivered through MasferdBitcoin API.
-                Primary and fallback data providers may be used.
-            </p>
-
-        </section>
-
-        <!-- ABOUT -->
-        <section class="about-section" id="about">
-
-            <p class="eyebrow">PROJECT INFORMATION / 04</p>
-
-            <h2>YOUR WINDOW INTO BITCOIN.</h2>
-
-            <p>
-                MasferdBitcoin Terminal adalah platform eksplorasi
-                blockchain Bitcoin yang menyediakan akses ke data publik
-                untuk menelusuri blok, memeriksa transaksi, dan menganalisis
-                aktivitas jaringan Bitcoin secara langsung.
-            </p>
-
-            <div class="security-notice">
-
-                <span class="orange">SECURITY NOTICE //</span>
-
-                Jangan pernah memasukkan Seed Phrase,
-                Private Key, atau password wallet
-                ke dalam website ini.
-
-            </div>
-
-        </section>
-
-    </main>
-
-    <!-- MOBILE BOTTOM NAVIGATION -->
-    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-
-        <a href="#top" class="mobile-nav-item">
-            <span class="nav-icon">⌂</span>
-            <span>HOME</span>
-        </a>
-
-        <a href="#explorer" class="mobile-nav-item">
-            <span class="nav-icon">⌕</span>
-            <span>EXPLORER</span>
-        </a>
-
-        <a href="#halving-radar" class="mobile-nav-item">
-            <span class="nav-icon">₿</span>
-            <span>HALVING</span>
-        </a>
-
-        <a href="#blocks" class="mobile-nav-item">
-            <span class="nav-icon">▦</span>
-            <span>BLOCKS</span>
-        </a>
-
-        <a href="#mempool-monitor" class="mobile-nav-item">
-            <span class="nav-icon">⌁</span>
-            <span>MEMPOOL</span>
-        </a>
-
-        <a href="#about" class="mobile-nav-item">
-            <span class="nav-icon">ⓘ</span>
-            <span>ABOUT</span>
-        </a>
-
-    </nav>
-
-    <!-- FOOTER -->
-    <footer class="footer">
-
-        <span>
-            © <span id="current-year">2026</span>
-            MASFERDBITCOIN
+        <span class="live-label" id="network-live-badge">
+          <span class="pulse"></span>
+          DATA LIVE
         </span>
+      </div>
 
-        <span>
-            LEARN · VERIFY · UNDERSTAND
-        </span>
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">BLOCK HEIGHT</span>
+          <strong id="block-height">—</strong>
+          <small>Blok terakhir yang diketahui</small>
+        </article>
 
-    </footer>
+        <article class="stat-card">
+          <span class="stat-label">LATEST BLOCK HASH</span>
+          <strong id="block-hash" class="hash-value">—</strong>
+          <small>Identitas blok terbaru</small>
+        </article>
 
+        <article class="stat-card">
+          <span class="stat-label">API CONNECTION</span>
+          <strong id="api-status">CONNECTING</strong>
+          <small id="api-detail">Menghubungkan ke sumber data...</small>
+        </article>
+      </div>
+    </section>
+
+    <!-- BITCOIN HALVING RADAR -->
+    <section class="halving-panel" id="halving-radar">
+      <div class="halving-header">
+        <div>
+          <p class="eyebrow">BITCOIN MONETARY CYCLE / 02</p>
+          <h2>BITCOIN HALVING RADAR</h2>
+        </div>
+        <span id="halving-status">INITIALIZING...</span>
+      </div>
+
+      <div class="halving-main">
+        <span class="halving-label">NEXT HALVING BLOCK</span>
+        <strong id="halving-target">1,050,000</strong>
+        <span class="halving-subtitle">Bitcoin block subsidy reduction</span>
+      </div>
+
+      <div class="halving-progress-track">
+        <div id="halving-progress-bar"></div>
+      </div>
+
+      <div class="halving-stats">
+        <div>
+          <span>CURRENT BLOCK</span>
+          <strong id="halving-current">—</strong>
+        </div>
+        <div>
+          <span>BLOCKS REMAINING</span>
+          <strong id="halving-remaining">—</strong>
+        </div>
+        <div>
+          <span>COMPLETION</span>
+          <strong id="halving-percent">—</strong>
+        </div>
+        <div>
+          <span>ESTIMATED TIME</span>
+          <strong id="halving-time">—</strong>
+        </div>
+      </div>
+
+      <div class="halving-footer">
+        <div>
+          <span>NEXT BLOCK SUBSIDY</span>
+          <strong id="halving-next-subsidy">1.56250000 BTC</strong>
+        </div>
+        <div>
+          <span>HALVING INTERVAL</span>
+          <strong>210,000 BLOCKS</strong>
+        </div>
+      </div>
+
+      <p class="halving-note">
+        Estimasi waktu menggunakan rata-rata 10 menit per blok. Bukan prediksi tanggal yang pasti.
+      </p>
+    </section>
+
+    <!-- LATEST BLOCKS -->
+    <section class="blocks-section" id="blocks">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">BLOCK FEED / 03</p>
+          <h2>LATEST BLOCKS</h2>
+        </div>
+        <button id="refresh-button" type="button" class="refresh-button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+          REFRESH
+        </button>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>HEIGHT</th>
+              <th>BLOCK HASH</th>
+              <th>TIME</th>
+              <th>TX COUNT</th>
+            </tr>
+          </thead>
+          <tbody id="blocks-body">
+            <tr>
+              <td colspan="4" class="empty-state">Mengambil data blockchain...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="data-source">
+        Blockchain data delivered via MasferdBitcoin Worker with automatic fallback to public Bitcoin APIs (Mempool.space / Blockstream).
+      </p>
+    </section>
+
+    <!-- MEMPOOL MONITOR -->
+    <section class="mempool-panel" id="mempool-monitor">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">UNCONFIRMED TX / 04</p>
+          <h2>MEMPOOL MONITOR</h2>
+          <p class="panel-subtitle">BITCOIN MAINNET // UNCONFIRMED TRANSACTION ANALYTICS</p>
+        </div>
+        <button id="mempool-refresh-btn" type="button" class="refresh-button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+          REFRESH MEMPOOL
+        </button>
+      </div>
+
+      <p id="mempool-status" class="mempool-status">INITIALIZING...</p>
+      <div id="mempool-metrics" class="mempool-grid"></div>
+      <hr class="mempool-divider">
+      <div id="mempool-fees" class="mempool-fees-grid"></div>
+      <hr class="mempool-divider">
+      <h3 class="sub-heading">RECENT UNCONFIRMED TRANSACTIONS</h3>
+      <p class="analytics-text">Transaksi terbaru yang dikembalikan API mempool (sampel, bukan keseluruhan mempool).</p>
+      <div id="mempool-recent"></div>
+    </section>
+
+    <!-- MEMPOOL ANALYTICS -->
+    <section class="mempool-panel" id="mempool-analytics">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">FEE &amp; PRESSURE / 05</p>
+          <h2>MEMPOOL ANALYTICS</h2>
+          <p class="panel-subtitle">BITCOIN MAINNET // FEE DISTRIBUTION, NETWORK PRESSURE &amp; ACTIVITY</p>
+        </div>
+      </div>
+
+      <div id="mempool-fee-distribution" class="analytics-block"></div>
+      <div id="mempool-density" class="analytics-block"></div>
+      <div id="mempool-fee-pressure" class="analytics-block"></div>
+      <div id="mempool-activity" class="analytics-block"></div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="about-section" id="about">
+      <p class="eyebrow">PROJECT INFORMATION / 06</p>
+      <h2>YOUR WINDOW INTO BITCOIN.</h2>
+      <p>
+        MasferdBitcoin Terminal adalah platform eksplorasi blockchain Bitcoin yang menyediakan akses ke data publik untuk menelusuri blok, memeriksa transaksi, dan menganalisis aktivitas jaringan Bitcoin secara langsung.
+      </p>
+      <div class="security-notice">
+        <span class="orange">SECURITY NOTICE //</span>
+        Jangan pernah memasukkan Seed Phrase, Private Key, atau password wallet ke dalam website ini.
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MOBILE BOTTOM NAVIGATION -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <a href="#top" class="mobile-nav-item active">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>HOME</span>
+    </a>
+    <a href="#explorer" class="mobile-nav-item">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <span>EXPLORER</span>
+    </a>
+    <a href="#halving-radar" class="mobile-nav-item">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span>HALVING</span>
+    </a>
+    <a href="#blocks" class="mobile-nav-item">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      <span>BLOCKS</span>
+    </a>
+    <a href="#mempool-monitor" class="mobile-nav-item">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+      <span>MEMPOOL</span>
+    </a>
+    <a href="#about" class="mobile-nav-item">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span>ABOUT</span>
+    </a>
+  </nav>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <span>© <span id="current-year">2026</span> <strong>MASFERDBITCOIN</strong></span>
+    <span>LEARN · VERIFY · UNDERSTAND</span>
+  </footer>
+
+  <script>
+    "use strict";
+
+    /* =====================================================
+       1. CONFIGURATION & MULTI-ENDPOINT FALLBACK
+    ===================================================== */
+    const API_ENDPOINTS = [
+      "https://masferd-btc-api.yeseetoy.workers.dev",
+      "https://mempool.space/api",
+      "https://blockstream.info/api"
+    ];
+
+    const FEES_FALLBACK_ENDPOINT = "https://mempool.space/api";
+
+    const REFRESH_INTERVAL = 60000;
+    const MEMPOOL_REFRESH_INTERVAL = 20000;
+    const API_TIMEOUT = 10000;
+    const ADDRESS_TX_LIMIT = 25;
+    const BLOCK_TX_LIMIT = 25;
+    const MEMPOOL_RECENT_LIMIT = 5;
+    const MEMPOOL_ACTIVITY_LIMIT = 60;
+
+    const CACHE_KEY_BLOCKS = "masferd_cache_blocks_v1";
+    const CACHE_KEY_MEMPOOL = "masferd_cache_mempool_v1";
+
+    let activeApi = API_ENDPOINTS[0];
+    let currentHeight = null;
+    let isRefreshing = false;
+
+    let latestApiMetadata = null;
+    let lastSuccessfulApiMetadata = null;
+    let lastGoodBlocks = null;
+    let mempoolHasGoodData = false;
+
+    let currentAddress = null;
+    let currentAddressHistory = [];
+    let currentAddressHasMore = false;
+    let currentAddressLoading = false;
+
+    let currentBlockHash = null;
+    let currentBlockHeight = null;
+    let currentBlockTransactions = [];
+    let currentBlockHasMore = false;
+    let currentBlockLoading = false;
+
+    let mempoolRefreshing = false;
+    let mempoolActivitySamples = [];
+
+    const elements = {
+      matrix: document.getElementById("matrix"),
+      blockHeight: document.getElementById("block-height"),
+      blockHash: document.getElementById("block-hash"),
+      apiStatus: document.getElementById("api-status"),
+      apiDetail: document.getElementById("api-detail"),
+      networkBadge: document.getElementById("network-live-badge"),
+      blocksBody: document.getElementById("blocks-body"),
+      refreshButton: document.getElementById("refresh-button"),
+      mempoolRefreshBtn: document.getElementById("mempool-refresh-btn"),
+      searchForm: document.getElementById("search-form"),
+      searchInput: document.getElementById("search-input"),
+      searchStatus: document.getElementById("search-status"),
+      searchResult: document.getElementById("search-result"),
+      currentYear: document.getElementById("current-year")
+    };
+
+    /* =====================================================
+       2. LOCAL STORAGE CACHE HELPERS
+    ===================================================== */
+    function saveCache(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+      } catch {
+        // Ignore quota / privacy mode errors
+      }
+    }
+
+    function readCache(key, maxAgeMs = 600000) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed.ts !== "number") return null;
+        if (Date.now() - parsed.ts > maxAgeMs) return null;
+        return parsed.data;
+      } catch {
+        return null;
+      }
+    }
+
+    /* =====================================================
+       3. MATRIX DIGITAL RAIN (OPTIMIZED rAF + REDUCED MOTION)
+    ===================================================== */
+    function initializeMatrix() {
+      const canvas = elements.matrix;
+      if (!canvas) return;
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const characters = "01011010010101100110100101101010₿$#<>/{}[]();:=+-*";
+      let fontSize = 15;
+      let columns = 0;
+      let drops = [];
+      let rafId = null;
+      let lastFrameTime = 0;
+      const frameInterval = 62; // ~16 FPS for crisp terminal feel & low CPU
+
+      function resizeCanvas() {
+        const isMobile = window.innerWidth <= 760;
+        fontSize = isMobile ? 20 : 16;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+
+        canvas.width = Math.floor(window.innerWidth * ratio);
+        canvas.height = Math.floor(window.innerHeight * ratio);
+        canvas.style.width = window.innerWidth + "px";
+        canvas.style.height = window.innerHeight + "px";
+
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        columns = Math.ceil(window.innerWidth / fontSize);
+        drops = Array.from({ length: columns }, () => Math.random() * -80);
+      }
+
+      function drawFrame(now) {
+        rafId = window.requestAnimationFrame(drawFrame);
+        if (now - lastFrameTime < frameInterval) return;
+        lastFrameTime = now;
+
+        ctx.fillStyle = "rgba(2, 8, 6, 0.13)";
+        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        ctx.font = "300 " + fontSize + "px monospace";
+
+        for (let i = 0; i < drops.length; i++) {
+          const ch = characters.charAt(Math.floor(Math.random() * characters.length));
+          const x = i * fontSize;
+          const y = drops[i] * fontSize;
+
+          ctx.fillStyle = Math.random() > 0.985 ? "#d7ffe8" : "rgba(56, 255, 156, 0.68)";
+          ctx.fillText(ch, x, y);
+
+          if (y > window.innerHeight && Math.random() > 0.975) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }
+
+      function startMatrix() {
+        if (rafId !== null || document.hidden) return;
+        lastFrameTime = 0;
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+
+      function stopMatrix() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      resizeCanvas();
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(resizeCanvas, 150);
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopMatrix();
+        else startMatrix();
+      });
+
+      startMatrix();
+    }
+
+    /* =====================================================
+       4. API REQUEST SYSTEM WITH AUTOMATIC FALLBACK
+    ===================================================== */
+    function getProviderLabel(apiBase) {
+      if (apiBase.includes("workers.dev")) return "Masferd Worker";
+      if (apiBase.includes("mempool.space")) return "Mempool.space (Fallback)";
+      if (apiBase.includes("blockstream.info")) return "Blockstream (Fallback)";
+      return apiBase;
+    }
+
+    function readApiMetadata(response, apiBase, elapsedMs) {
+      const updatedAt = response.headers.get("X-Masferd-Updated-At") || new Date().toISOString();
+      const headerTime = Number(response.headers.get("X-Masferd-Response-Time-Ms"));
+      const isDirectFallback = apiBase !== API_ENDPOINTS[0];
+
+      return {
+        provider: response.headers.get("X-Masferd-Provider") || getProviderLabel(apiBase),
+        fallback: isDirectFallback || response.headers.get("X-Masferd-Fallback") === "true",
+        responseTimeMs: Number.isFinite(headerTime) && headerTime > 0 ? headerTime : Math.round(elapsedMs),
+        updatedAt,
+        receivedAt: Date.now()
+      };
+    }
+
+    function formatApiMetadata(metadata, state = "LIVE") {
+      if (!metadata) return state + " | SOURCE: Unavailable";
+      const timeStr = metadata.responseTimeMs == null ? "—" : metadata.responseTimeMs + " ms";
+      const d = metadata.updatedAt ? new Date(metadata.updatedAt) : null;
+      const updatedStr = d && Number.isFinite(d.getTime()) ? d.toLocaleTimeString() : "—";
+      const label = state === "STALE" ? "STALE" : metadata.fallback ? "FALLBACK" : "LIVE";
+      return `${label} | ${metadata.provider} | ${timeStr} | ${updatedStr}`;
+    }
+
+    async function requestFromApi(path, apiBase) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT);
+      const t0 = performance.now();
+
+      try {
+        const response = await fetch(apiBase + path, {
+          method: "GET",
+          headers: { Accept: "application/json, text/plain" },
+          signal: controller.signal
+        });
+
+        const elapsed = performance.now() - t0;
+        const metadata = readApiMetadata(response, apiBase, elapsed);
+        latestApiMetadata = metadata;
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        if (metadata.provider !== "none") {
+          lastSuccessfulApiMetadata = metadata;
+        }
+        return await response.text();
+      } catch (error) {
+        if (error.name === "AbortError") {
+          throw new Error("Request timeout (" + (API_TIMEOUT / 1000) + "s).");
+        }
+        throw error;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    async function apiRequest(path, allowedEndpoints = API_ENDPOINTS) {
+      const ordered = [
+        ...(allowedEndpoints.includes(activeApi) ? [activeApi] : []),
+        ...allowedEndpoints.filter(ep => ep !== activeApi)
+      ];
+
+      let lastError = null;
+      for (const apiBase of ordered) {
+        try {
+          const result = await requestFromApi(path, apiBase);
+          if (API_ENDPOINTS.includes(apiBase)) {
+            activeApi = apiBase;
+          }
+          return result;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError || new Error("All API endpoints failed.");
+    }
+
+    async function apiJson(path, allowedEndpoints = API_ENDPOINTS) {
+      const raw = await apiRequest(path, allowedEndpoints);
+      try {
+        return JSON.parse(raw);
+      } catch {
+        throw new Error("Invalid JSON response from API.");
+      }
+    }
+
+    /* =====================================================
+       5. STATUS DISPLAY
+    ===================================================== */
+    function setApiStatus(status, detail) {
+      if (elements.apiStatus) {
+        elements.apiStatus.textContent = status;
+        if (status === "CONNECTED") elements.apiStatus.style.color = "#39ff9c";
+        else if (status === "CONNECTING" || status === "STALE") elements.apiStatus.style.color = "#f7931a";
+        else elements.apiStatus.style.color = "#ff6262";
+      }
+      if (elements.apiDetail) {
+        elements.apiDetail.textContent = detail || "";
+      }
+      if (elements.networkBadge) {
+        elements.networkBadge.classList.remove("is-stale", "is-error");
+        if (status === "STALE" || status === "CONNECTING") elements.networkBadge.classList.add("is-stale");
+        else if (status === "ERROR") elements.networkBadge.classList.add("is-error");
+      }
+    }
+
+    function shortHash(hash) {
+      if (!hash || typeof hash !== "string" || hash.length < 20) return hash || "Unavailable";
+      return hash.slice(0, 12) + "…" + hash.slice(-10);
+    }
+
+    /* =====================================================
+       6. BLOCKCHAIN DASHBOARD (SINGLE REQUEST OPTIMIZATION)
+    ===================================================== */
+    function applyBlocksData(blocks) {
+      if (!Array.isArray(blocks) || !blocks.length) return;
+      const tip = blocks[0];
+      const height = Number(tip.height);
+      const hash = String(tip.id || "");
+
+      if (Number.isSafeInteger(height) && height >= 0) {
+        currentHeight = height;
+        if (elements.blockHeight) {
+          elements.blockHeight.textContent = height.toLocaleString("en-US");
+        }
+        updateHalvingRadar(height);
+      }
+
+      if (hash && elements.blockHash) {
+        elements.blockHash.textContent = hash;
+        elements.blockHash.title = hash;
+      }
+
+      lastGoodBlocks = blocks;
+      renderLatestBlocks(blocks);
+    }
+
+    async function loadBlockchainData() {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      if (elements.refreshButton) elements.refreshButton.classList.add("is-spinning");
+
+      if (!lastGoodBlocks) {
+        setApiStatus("CONNECTING", "Menghubungkan ke Bitcoin Mainnet API...");
+      }
+
+      try {
+        // One single /blocks call replaces 3 sequential requests!
+        const blocks = await apiJson("/blocks");
+        if (!Array.isArray(blocks) || !blocks.length) {
+          throw new Error("Invalid latest blocks response.");
+        }
+
+        applyBlocksData(blocks);
+        saveCache(CACHE_KEY_BLOCKS, blocks.slice(0, 10));
+
+        const meta = lastSuccessfulApiMetadata || latestApiMetadata;
+        setApiStatus("CONNECTED", "Bitcoin Mainnet | " + formatApiMetadata(meta));
+      } catch (error) {
+        console.error("Blockchain API error:", error);
+        if (lastGoodBlocks) {
+          setApiStatus(
+            "STALE",
+            error.message + " | Menampilkan snapshot terakhir | " +
+            formatApiMetadata(lastSuccessfulApiMetadata, "STALE")
+          );
+        } else {
+          setApiStatus("ERROR", error.message || "Gagal terhubung ke Bitcoin API.");
+          if (elements.blocksBody) {
+            elements.blocksBody.replaceChildren();
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 4;
+            cell.className = "empty-state";
+            cell.textContent = "Tidak dapat memuat data blockchain. Silakan klik REFRESH.";
+            row.appendChild(cell);
+            elements.blocksBody.appendChild(row);
+          }
+        }
+      } finally {
+        isRefreshing = false;
+        if (elements.refreshButton) elements.refreshButton.classList.remove("is-spinning");
+      }
+    }
+
+    /* =====================================================
+       7. LATEST BLOCKS RENDERER
+    ===================================================== */
+    function renderLatestBlocks(blocks) {
+      if (!elements.blocksBody) return;
+      elements.blocksBody.replaceChildren();
+
+      if (!blocks || !blocks.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 4;
+        cell.className = "empty-state";
+        cell.textContent = "No block data available.";
+        row.appendChild(cell);
+        elements.blocksBody.appendChild(row);
+        return;
+      }
+
+      blocks.slice(0, 10).forEach(block => {
+        const row = document.createElement("tr");
+
+        const heightCell = document.createElement("td");
+        const heightBtn = document.createElement("button");
+        heightBtn.type = "button";
+        heightBtn.className = "link-btn";
+        heightBtn.textContent = Number(block.height).toLocaleString("en-US");
+        heightBtn.addEventListener("click", () => jumpToExplorer(String(block.height)));
+        heightCell.appendChild(heightBtn);
+
+        const hashCell = document.createElement("td");
+        const hashSpan = document.createElement("span");
+        hashSpan.className = "hash-short";
+        hashSpan.textContent = shortHash(block.id);
+        hashSpan.title = block.id || "Unavailable";
+        hashCell.appendChild(hashSpan);
+
+        const timeCell = document.createElement("td");
+        const date = new Date(Number(block.timestamp) * 1000);
+        timeCell.textContent = Number.isFinite(date.getTime()) ? date.toLocaleString() : "Unavailable";
+
+        const txCell = document.createElement("td");
+        txCell.textContent = Number.isFinite(Number(block.tx_count))
+          ? Number(block.tx_count).toLocaleString("en-US")
+          : "Unavailable";
+
+        row.appendChild(heightCell);
+        row.appendChild(hashCell);
+        row.appendChild(timeCell);
+        row.appendChild(txCell);
+        elements.blocksBody.appendChild(row);
+      });
+    }
+
+    function jumpToExplorer(value) {
+      if (elements.searchInput) elements.searchInput.value = value;
+      const explorerSection = document.getElementById("explorer");
+      if (explorerSection) explorerSection.scrollIntoView({ behavior: "smooth" });
+      searchBlockchain(value);
+    }
+
+    /* =====================================================
+       8. BLOCKCHAIN EXPLORER (BLOCK / TX / ADDRESS)
+    ===================================================== */
+    async function searchBlockchain(query) {
+      const value = String(query).trim();
+      if (!value) {
+        showSearchStatus("Masukkan block height, TXID, atau alamat Bitcoin.");
+        return;
+      }
+
+      resetExplorerState();
+      showSearchStatus("Mencari di Bitcoin Mainnet...");
+      clearSearchResult();
+
+      try {
+        let result;
+        if (/^\d+$/.test(value)) {
+          result = await searchBlockHeight(value);
+        } else if (/^[a-fA-F0-9]{64}$/.test(value)) {
+          result = await searchTransaction(value);
+        } else {
+          result = await searchAddress(value);
+        }
+
+        displaySearchResult(result);
+        showSearchStatus("Pencarian selesai | " + formatApiMetadata(lastSuccessfulApiMetadata));
+      } catch (error) {
+        console.error("Search error:", error);
+        showSearchStatus("Pencarian gagal: " + error.message);
+      }
+    }
+
+    function resetExplorerState() {
+      currentAddress = null;
+      currentAddressHistory = [];
+      currentAddressHasMore = false;
+      currentAddressLoading = false;
+
+      currentBlockHash = null;
+      currentBlockHeight = null;
+      currentBlockTransactions = [];
+      currentBlockHasMore = false;
+      currentBlockLoading = false;
+    }
+
+    async function searchBlockHeight(height) {
+      const blockHeight = Number(height);
+      if (!Number.isSafeInteger(blockHeight) || blockHeight < 0) {
+        throw new Error("Invalid block height.");
+      }
+
+      const hash = (await apiRequest("/block-height/" + blockHeight)).trim();
+      if (!/^[a-fA-F0-9]{64}$/.test(hash)) {
+        throw new Error("Block not found.");
+      }
+
+      // Fetch block detail, transactions, and next hash in parallel!
+      const [blockRes, txsRes, nextRes] = await Promise.allSettled([
+        apiJson("/block/" + hash),
+        apiJson("/block/" + hash + "/txs"),
+        apiRequest("/block-height/" + (blockHeight + 1))
+      ]);
+
+      if (blockRes.status !== "fulfilled") {
+        throw blockRes.reason || new Error("Unable to load block detail.");
+      }
+
+      const block = blockRes.value;
+      const transactions = txsRes.status === "fulfilled" && Array.isArray(txsRes.value)
+        ? txsRes.value
+        : [];
+      const transactionError = txsRes.status === "rejected" ? txsRes.reason?.message : null;
+
+      let nextBlockHash = null;
+      if (nextRes.status === "fulfilled") {
+        const candidate = String(nextRes.value).trim();
+        if (/^[a-fA-F0-9]{64}$/.test(candidate)) nextBlockHash = candidate;
+      }
+
+      currentBlockHash = hash;
+      currentBlockHeight = blockHeight;
+      currentBlockTransactions = transactions;
+      currentBlockHasMore =
+        transactions.length < Number(block.tx_count || 0) &&
+        transactions.length >= BLOCK_TX_LIMIT;
+
+      return { type: "BLOCK", data: block, hash, transactions, transactionError, nextBlockHash };
+    }
+
+    async function loadMoreBlockTransactions(button) {
+      if (currentBlockLoading || !currentBlockHash || !currentBlockTransactions.length) return;
+      const startIndex = currentBlockTransactions.length;
+      currentBlockLoading = true;
+      if (button) { button.disabled = true; button.textContent = "LOADING..."; }
+
+      try {
+        const transactions = await apiJson("/block/" + currentBlockHash + "/txs/" + startIndex);
+        if (!Array.isArray(transactions)) throw new Error("Invalid block transaction response.");
+
+        const existingIds = new Set(currentBlockTransactions.map(tx => tx.txid));
+        const newTransactions = transactions.filter(tx => tx.txid && !existingIds.has(tx.txid));
+        currentBlockTransactions = [...currentBlockTransactions, ...newTransactions];
+
+        const totalTransactions = Number(document.getElementById("block-total-transactions")?.dataset.total || 0);
+        currentBlockHasMore =
+          currentBlockTransactions.length < totalTransactions &&
+          transactions.length >= BLOCK_TX_LIMIT;
+
+        const list = elements.searchResult?.querySelector("#block-transaction-list");
+        if (list) {
+          newTransactions.forEach((tx, idx) => {
+            list.appendChild(createBlockTransactionItem(tx, startIndex + idx + 1));
+          });
+        }
+
+        const loadedCount = elements.searchResult?.querySelector("#block-loaded-count-value");
+        if (loadedCount) {
+          loadedCount.textContent = currentBlockTransactions.length.toLocaleString("en-US");
+        }
+        updateBlockAnalytics();
+
+        if (button) {
+          if (currentBlockHasMore && newTransactions.length) {
+            button.disabled = false;
+            button.textContent = "LOAD MORE TRANSACTIONS";
+          } else {
+            button.remove();
+          }
+        }
+      } catch (error) {
+        if (button) { button.disabled = false; button.textContent = "RETRY LOADING"; }
+        showSearchStatus("Gagal memuat transaksi blok: " + error.message);
+      } finally {
+        currentBlockLoading = false;
+      }
+    }
+
+    async function searchTransaction(txid) {
+      const transaction = await apiJson("/tx/" + txid);
+      return { type: "TRANSACTION", data: transaction };
+    }
+
+    async function searchAddress(address) {
+      const encoded = encodeURIComponent(address);
+      const [infoRes, histRes] = await Promise.allSettled([
+        apiJson("/address/" + encoded),
+        apiJson("/address/" + encoded + "/txs")
+      ]);
+
+      if (infoRes.status !== "fulfilled") {
+        throw infoRes.reason || new Error("Address not found.");
+      }
+
+      const history = histRes.status === "fulfilled" && Array.isArray(histRes.value)
+        ? histRes.value
+        : [];
+      const historyError = histRes.status === "rejected" ? histRes.reason?.message : null;
+
+      currentAddress = address;
+      currentAddressHistory = history;
+      currentAddressHasMore = history.length >= ADDRESS_TX_LIMIT;
+
+      return { type: "ADDRESS", data: infoRes.value, address, history, historyError };
+    }
+
+    async function loadMoreAddressTransactions(button) {
+      if (currentAddressLoading || !currentAddress || !currentAddressHistory.length) return;
+      const lastTx = currentAddressHistory[currentAddressHistory.length - 1];
+      if (!lastTx?.txid) return;
+
+      currentAddressLoading = true;
+      if (button) { button.disabled = true; button.textContent = "LOADING..."; }
+
+      try {
+        const path = "/address/" + encodeURIComponent(currentAddress) + "/txs/chain/" + encodeURIComponent(lastTx.txid);
+        const transactions = await apiJson(path);
+        if (!Array.isArray(transactions)) throw new Error("Invalid transaction response.");
+
+        const existingIds = new Set(currentAddressHistory.map(tx => tx.txid));
+        const newTxs = transactions.filter(tx => tx.txid && !existingIds.has(tx.txid));
+        const startIndex = currentAddressHistory.length;
+
+        currentAddressHistory = [...currentAddressHistory, ...newTxs];
+        currentAddressHasMore = transactions.length >= ADDRESS_TX_LIMIT;
+
+        const container = elements.searchResult?.querySelector("#address-history-list");
+        if (container) {
+          newTxs.forEach((tx, idx) => container.appendChild(createAddressTransactionItem(tx, startIndex + idx + 1)));
+        }
+
+        const count = elements.searchResult?.querySelector("#address-history-count");
+        if (count) count.textContent = currentAddressHistory.length.toLocaleString("en-US") + " transaksi dimuat";
+
+        if (button) {
+          if (currentAddressHasMore && newTxs.length) {
+            button.disabled = false;
+            button.textContent = "LOAD MORE TRANSACTIONS";
+          } else {
+            button.remove();
+          }
+        }
+      } catch (error) {
+        if (button) { button.disabled = false; button.textContent = "RETRY LOADING"; }
+        showSearchStatus("Gagal memuat riwayat tambahan: " + error.message);
+      } finally {
+        currentAddressLoading = false;
+      }
+    }
+
+    /* =====================================================
+       9. RESULT HELPERS & RENDERERS
+    ===================================================== */
+    function showSearchStatus(msg) {
+      if (elements.searchStatus) elements.searchStatus.textContent = msg;
+    }
+
+    function clearSearchResult() {
+      if (elements.searchResult) {
+        elements.searchResult.replaceChildren();
+        elements.searchResult.hidden = false;
+      }
+    }
+
+    function formatBTC(sats) {
+      const value = Number(sats);
+      if (!Number.isFinite(value)) return "Unavailable";
+      return (value / 1e8).toFixed(8) + " BTC (" + value.toLocaleString("en-US") + " sats)";
+    }
+
+    function formatNumber(value) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toLocaleString("en-US") : "Unavailable";
+    }
+
+    function formatDate(timestamp) {
+      const v = Number(timestamp);
+      if (!Number.isFinite(v) || v <= 0) return "Unavailable";
+      const d = new Date(v * 1000);
+      return Number.isFinite(d.getTime()) ? d.toLocaleString() : "Unavailable";
+    }
+
+    function addResultRow(container, label, value) {
+      const row = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = label + ": ";
+      const span = document.createElement("span");
+      span.textContent = value == null || value === "" ? "Unavailable" : String(value);
+      row.appendChild(strong);
+      row.appendChild(span);
+      container.appendChild(row);
+    }
+
+    function createActionButton(label, callback) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-terminal";
+      btn.textContent = label;
+      btn.addEventListener("click", callback);
+      return btn;
+    }
+
+    function createTransactionButton(txid) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "link-btn";
+      btn.textContent = txid || "Unavailable";
+      btn.addEventListener("click", () => {
+        if (txid) jumpToExplorer(txid);
+      });
+      return btn;
+    }
+
+    function renderBlockNavigation(container, result) {
+      const nav = document.createElement("div");
+      nav.className = "nav-actions";
+      const height = Number(result.data.height);
+
+      if (height > 0) {
+        nav.appendChild(createActionButton("← PREVIOUS BLOCK", () => jumpToExplorer(String(height - 1))));
+      }
+      if (result.nextBlockHash) {
+        nav.appendChild(createActionButton("NEXT BLOCK →", () => jumpToExplorer(String(height + 1))));
+      }
+      container.appendChild(nav);
+    }
+
+    function createBlockTransactionItem(tx, index) {
+      const item = document.createElement("div");
+      item.className = "detail-card";
+
+      const title = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = "TRANSACTION #" + index;
+      title.appendChild(strong);
+      item.appendChild(title);
+
+      const txidLine = document.createElement("p");
+      txidLine.textContent = "TXID: ";
+      txidLine.appendChild(createTransactionButton(tx.txid));
+      item.appendChild(txidLine);
+
+      const inputs = Array.isArray(tx.vin) ? tx.vin : [];
+      const outputs = Array.isArray(tx.vout) ? tx.vout : [];
+      const totalOutput = outputs.reduce((sum, out) => {
+        const v = Number(out.value);
+        return sum + (Number.isFinite(v) && v >= 0 ? v : 0);
+      }, 0);
+      const isCoinbase = inputs.some(inp => inp.is_coinbase);
+
+      addResultRow(item, "Type", isCoinbase ? "COINBASE" : "STANDARD");
+      addResultRow(item, "Inputs", inputs.length);
+      addResultRow(item, "Outputs", outputs.length);
+      addResultRow(item, "Total Output", formatBTC(totalOutput));
+      addResultRow(item, "Fee", isCoinbase || tx.fee == null ? "Not applicable / Unavailable" : formatBTC(tx.fee));
+      return item;
+    }
+
+    function renderBlockAnalytics(container) {
+      const panel = document.createElement("div");
+      panel.id = "block-analytics";
+      panel.className = "analytics-box";
+
+      const heading = document.createElement("h4");
+      heading.textContent = "BLOCK TRANSACTION ANALYTICS";
+      panel.appendChild(heading);
+
+      const scope = document.createElement("p");
+      scope.id = "block-analytics-scope";
+      panel.appendChild(scope);
+
+      const metrics = document.createElement("div");
+      metrics.id = "block-analytics-metrics";
+      panel.appendChild(metrics);
+
+      container.appendChild(panel);
+      updateBlockAnalytics();
+    }
+
+    function updateBlockAnalytics() {
+      const panel = document.getElementById("block-analytics");
+      if (!panel) return;
+      const metrics = panel.querySelector("#block-analytics-metrics");
+      const scope = panel.querySelector("#block-analytics-scope");
+      if (!metrics || !scope) return;
+
+      metrics.replaceChildren();
+      const txs = currentBlockTransactions;
+      const totalLoaded = txs.length;
+      const totalBlock = Number(document.getElementById("block-total-transactions")?.dataset.total || 0);
+
+      scope.textContent = `ANALYSIS SCOPE: ${totalLoaded.toLocaleString("en-US")} / ${totalBlock.toLocaleString("en-US")} transactions loaded`;
+
+      if (!totalLoaded) {
+        addResultRow(metrics, "Status", "No transaction data.");
+        return;
+      }
+
+      let totalOutput = 0, totalStandardOutput = 0, totalFees = 0;
+      let totalSize = 0, totalWeight = 0, feeForRate = 0, totalFeeVsize = 0;
+      let feeCount = 0, sizeCount = 0, weightCount = 0, standardCount = 0;
+      let largestTx = null, largestOutput = -1;
+
+      txs.forEach(tx => {
+        const inputs = Array.isArray(tx.vin) ? tx.vin : [];
+        const outputs = Array.isArray(tx.vout) ? tx.vout : [];
+        const isCoinbase = inputs.some(i => i.is_coinbase);
+        const outVal = outputs.reduce((s, o) => {
+          const v = Number(o.value);
+          return s + (Number.isFinite(v) && v >= 0 ? v : 0);
+        }, 0);
+
+        totalOutput += outVal;
+        if (outVal > largestOutput) {
+          largestOutput = outVal;
+          largestTx = { txid: tx.txid || null, value: outVal, coinbase: isCoinbase };
+        }
+        if (isCoinbase) return;
+
+        standardCount++;
+        totalStandardOutput += outVal;
+
+        const fee = Number(tx.fee);
+        const validFee = tx.fee != null && Number.isFinite(fee) && fee >= 0;
+        if (validFee) { totalFees += fee; feeCount++; }
+
+        const weight = Number(tx.weight);
+        const validWeight = tx.weight != null && Number.isFinite(weight) && weight > 0;
+        if (validWeight) { totalWeight += weight; weightCount++; }
+
+        const size = Number(tx.size);
+        if (tx.size != null && Number.isFinite(size) && size > 0) { totalSize += size; sizeCount++; }
+
+        if (validFee && validWeight) {
+          const vsize = Math.ceil(weight / 4);
+          if (vsize > 0) { feeForRate += fee; totalFeeVsize += vsize; }
+        }
+      });
+
+      addResultRow(metrics, "Total Output Value", formatBTC(totalOutput));
+      addResultRow(metrics, "Standard Transaction Output", formatBTC(totalStandardOutput));
+      addResultRow(metrics, "Total Transaction Fees", feeCount > 0 ? formatBTC(totalFees) : "Unavailable");
+      addResultRow(metrics, "Average Fee / Transaction", feeCount > 0 ? formatBTC(totalFees / feeCount) : "Unavailable");
+      addResultRow(metrics, "Average Fee Rate", totalFeeVsize > 0 ? (feeForRate / totalFeeVsize).toFixed(2) + " sat/vB" : "Unavailable");
+      addResultRow(metrics, "Average Transaction Size", sizeCount > 0 ? (totalSize / sizeCount).toFixed(2) + " bytes" : "Unavailable");
+      addResultRow(metrics, "Average Transaction Weight", weightCount > 0 ? (totalWeight / weightCount).toFixed(2) + " WU" : "Unavailable");
+      addResultRow(metrics, "Standard Transactions Analyzed", standardCount);
+
+      if (largestTx) {
+        addResultRow(metrics, "Largest Transaction Output", formatBTC(largestTx.value));
+        addResultRow(metrics, "Largest Transaction Type", largestTx.coinbase ? "COINBASE" : "STANDARD");
+        const row = document.createElement("p");
+        const lbl = document.createElement("strong");
+        lbl.textContent = "Largest Transaction TXID: ";
+        row.appendChild(lbl);
+        if (largestTx.txid) row.appendChild(createTransactionButton(largestTx.txid));
+        else row.appendChild(document.createTextNode("Unavailable"));
+        metrics.appendChild(row);
+      }
+    }
+
+    function renderBlockTransactions(container, result) {
+      const heading = document.createElement("h4");
+      heading.textContent = "BLOCK TRANSACTIONS";
+      container.appendChild(heading);
+
+      const total = Number(result.data.tx_count || 0);
+      const count = document.createElement("p");
+      const loadedLabel = document.createElement("span");
+      loadedLabel.id = "block-loaded-count-value";
+      loadedLabel.textContent = currentBlockTransactions.length.toLocaleString("en-US");
+      const totalLabel = document.createElement("span");
+      totalLabel.textContent = " / " + total.toLocaleString("en-US") + " transactions loaded";
+      count.appendChild(loadedLabel);
+      count.appendChild(totalLabel);
+      container.appendChild(count);
+
+      const totalData = document.createElement("span");
+      totalData.id = "block-total-transactions";
+      totalData.dataset.total = String(total);
+      totalData.hidden = true;
+      container.appendChild(totalData);
+
+      renderBlockAnalytics(container);
+
+      if (result.transactionError) {
+        addResultRow(container, "Transaction List", "Unable to retrieve transactions: " + result.transactionError);
+        return;
+      }
+      if (!result.transactions.length) {
+        addResultRow(container, "Transactions", "No transactions returned by API.");
+        return;
+      }
+
+      const list = document.createElement("div");
+      list.id = "block-transaction-list";
+      container.appendChild(list);
+      result.transactions.forEach((tx, idx) => list.appendChild(createBlockTransactionItem(tx, idx + 1)));
+
+      if (currentBlockHasMore) {
+        const btn = createActionButton("LOAD MORE TRANSACTIONS", () => loadMoreBlockTransactions(btn));
+        btn.style.marginTop = "12px";
+        container.appendChild(btn);
+      }
+    }
+
+    function createAddressTransactionItem(tx, index) {
+      const item = document.createElement("div");
+      item.className = "detail-card";
+
+      const title = document.createElement("p");
+      const lbl = document.createElement("strong");
+      lbl.textContent = "TRANSACTION #" + index;
+      title.appendChild(lbl);
+      item.appendChild(title);
+
+      const txidLine = document.createElement("p");
+      txidLine.textContent = "TXID: ";
+      txidLine.appendChild(createTransactionButton(tx.txid));
+      item.appendChild(txidLine);
+
+      const confirmed = Boolean(tx.status?.confirmed);
+      const status = document.createElement("p");
+      status.textContent = "Status: " + (confirmed ? "CONFIRMED" : "UNCONFIRMED / MEMPOOL");
+      status.style.color = confirmed ? "#39ff9c" : "#f7931a";
+      item.appendChild(status);
+
+      if (confirmed) addResultRow(item, "Block Height", formatNumber(tx.status.block_height));
+      addResultRow(item, "Block Time", confirmed ? formatDate(tx.status.block_time) : "Pending confirmation");
+
+      const inputs = Array.isArray(tx.vin) ? tx.vin : [];
+      const outputs = Array.isArray(tx.vout) ? tx.vout : [];
+
+      const received = outputs.reduce((sum, o) => {
+        if (o.scriptpubkey_address === currentAddress) {
+          const v = Number(o.value);
+          return sum + (Number.isFinite(v) && v >= 0 ? v : 0);
+        }
+        return sum;
+      }, 0);
+
+      const spent = inputs.reduce((sum, inp) => {
+        if (inp.prevout?.scriptpubkey_address === currentAddress) {
+          const v = Number(inp.prevout.value);
+          return sum + (Number.isFinite(v) && v >= 0 ? v : 0);
+        }
+        return sum;
+      }, 0);
+
+      const netValue = received - spent;
+      const net = document.createElement("p");
+      net.textContent = "Net Value: " + (netValue > 0 ? "+" : "") + formatBTC(netValue);
+      net.style.color = netValue >= 0 ? "#39ff9c" : "#ff6262";
+      item.appendChild(net);
+
+      addResultRow(item, "Transaction Fee", tx.fee == null ? "Unavailable" : formatBTC(tx.fee));
+      return item;
+    }
+
+    function renderBlockInspector(container, result) {
+      const data = result.data;
+      const height = Number(data.height);
+      const tip = Number(currentHeight);
+
+      addResultRow(container, "Block Height", formatNumber(height));
+      addResultRow(container, "Block Hash", result.hash || data.id);
+      addResultRow(container, "Timestamp", formatDate(data.timestamp));
+      addResultRow(container, "Confirmations", Number.isFinite(tip) && tip >= height ? formatNumber(tip - height + 1) : "Unavailable");
+      addResultRow(container, "Transaction Count", formatNumber(data.tx_count));
+      addResultRow(container, "Block Size", data.size == null ? "Unavailable" : formatNumber(data.size) + " bytes");
+      addResultRow(container, "Block Weight", data.weight == null ? "Unavailable" : formatNumber(data.weight) + " WU");
+      addResultRow(container, "Version", data.version);
+      addResultRow(container, "Merkle Root", data.merkle_root);
+      addResultRow(container, "Previous Block Hash", data.previousblockhash);
+      addResultRow(container, "Median Time", formatDate(data.mediantime));
+      addResultRow(container, "Bits", data.bits);
+      addResultRow(container, "Nonce", data.nonce == null ? "Unavailable" : formatNumber(data.nonce));
+      addResultRow(container, "Difficulty", data.difficulty == null ? "Unavailable" : Number(data.difficulty).toLocaleString("en-US"));
+
+      renderBlockNavigation(container, result);
+      renderBlockTransactions(container, result);
+    }
+
+    function renderTransactionInspector(container, data) {
+      const inputs = Array.isArray(data.vin) ? data.vin : [];
+      const outputs = Array.isArray(data.vout) ? data.vout : [];
+      const totalInput = inputs.reduce((s, i) => {
+        const v = Number(i.prevout?.value);
+        return s + (Number.isFinite(v) && v >= 0 ? v : 0);
+      }, 0);
+      const totalOutput = outputs.reduce((s, o) => {
+        const v = Number(o.value);
+        return s + (Number.isFinite(v) && v >= 0 ? v : 0);
+      }, 0);
+      const isCoinbase = inputs.some(i => i.is_coinbase);
+      const fee = Number(data.fee);
+      const weight = Number(data.weight);
+      const validFee = data.fee != null && Number.isFinite(fee) && fee >= 0;
+      const vsize = data.weight != null && Number.isFinite(weight) && weight > 0 ? Math.ceil(weight / 4) : null;
+      const feeRate = validFee && vsize > 0 ? fee / vsize : null;
+
+      addResultRow(container, "TXID", data.txid);
+      addResultRow(container, "Version", data.version);
+      addResultRow(container, "Locktime", data.locktime);
+      addResultRow(container, "Size", data.size == null ? "Unavailable" : formatNumber(data.size) + " bytes");
+      addResultRow(container, "Weight", data.weight == null ? "Unavailable" : formatNumber(data.weight) + " WU");
+      addResultRow(container, "Virtual Size", vsize === null ? "Unavailable" : formatNumber(vsize) + " vB");
+      addResultRow(container, "Input Count", inputs.length);
+      addResultRow(container, "Output Count", outputs.length);
+      addResultRow(container, "Transaction Type", isCoinbase ? "COINBASE" : "STANDARD");
+      addResultRow(container, "Total Input", isCoinbase ? "Coinbase transaction" : formatBTC(totalInput));
+      addResultRow(container, "Total Output", formatBTC(totalOutput));
+      addResultRow(container, "Transaction Fee", isCoinbase ? "Not applicable (coinbase)" : validFee ? formatBTC(fee) : "Unavailable");
+      addResultRow(container, "Fee Rate", isCoinbase ? "Not applicable (coinbase)" : feeRate === null ? "Unavailable" : feeRate.toFixed(2) + " sat/vB");
+      addResultRow(container, "Confirmed", data.status?.confirmed ? "YES" : "NO");
+
+      if (data.status?.confirmed) {
+        addResultRow(container, "Block Height", data.status.block_height);
+        addResultRow(container, "Block Hash", data.status.block_hash);
+        addResultRow(container, "Block Time", formatDate(data.status.block_time));
+      }
+
+      const inHead = document.createElement("h4");
+      inHead.textContent = "TRANSACTION INPUTS";
+      container.appendChild(inHead);
+      inputs.slice(0, 10).forEach((inp, idx) => {
+        const card = document.createElement("div");
+        card.className = "detail-card";
+        if (inp.is_coinbase) {
+          addResultRow(card, "Input #" + (idx + 1), "COINBASE");
+        } else {
+          addResultRow(card, "Input #" + (idx + 1) + " Address", inp.prevout?.scriptpubkey_address || "Unavailable");
+          addResultRow(card, "Input #" + (idx + 1) + " Value", inp.prevout?.value == null ? "Unavailable" : formatBTC(inp.prevout.value));
+          addResultRow(card, "Input #" + (idx + 1) + " TXID", inp.txid || "Unavailable");
+        }
+        container.appendChild(card);
+      });
+      if (inputs.length > 10) addResultRow(container, "Additional Inputs", inputs.length - 10);
+
+      const outHead = document.createElement("h4");
+      outHead.textContent = "TRANSACTION OUTPUTS";
+      container.appendChild(outHead);
+      outputs.slice(0, 10).forEach((out, idx) => {
+        const card = document.createElement("div");
+        card.className = "detail-card";
+        addResultRow(card, "Output #" + (idx + 1) + " Address", out.scriptpubkey_address || "Unavailable");
+        addResultRow(card, "Output #" + (idx + 1) + " Value", formatBTC(out.value));
+        addResultRow(card, "Output #" + (idx + 1) + " Type", out.scriptpubkey_type || "Unavailable");
+        container.appendChild(card);
+      });
+      if (outputs.length > 10) addResultRow(container, "Additional Outputs", outputs.length - 10);
+    }
+
+    function renderAddressInspector(container, result) {
+      const data = result.data;
+      const confRx = Number(data.chain_stats?.funded_txo_sum || 0);
+      const confTx = Number(data.chain_stats?.spent_txo_sum || 0);
+      const unconfRx = Number(data.mempool_stats?.funded_txo_sum || 0);
+      const unconfTx = Number(data.mempool_stats?.spent_txo_sum || 0);
+      const confBal = confRx - confTx;
+      const unconfBal = unconfRx - unconfTx;
+
+      addResultRow(container, "Address", result.address);
+      addResultRow(container, "Confirmed Received", formatBTC(confRx));
+      addResultRow(container, "Confirmed Sent", formatBTC(confTx));
+      addResultRow(container, "Confirmed Balance", formatBTC(confBal));
+      addResultRow(container, "Unconfirmed Received", formatBTC(unconfRx));
+      addResultRow(container, "Unconfirmed Sent", formatBTC(unconfTx));
+      addResultRow(container, "Unconfirmed Balance", formatBTC(unconfBal));
+      addResultRow(container, "Current Balance", formatBTC(confBal + unconfBal));
+      addResultRow(container, "Confirmed Transactions", formatNumber(data.chain_stats?.tx_count));
+      addResultRow(container, "Unconfirmed Transactions", formatNumber(data.mempool_stats?.tx_count));
+
+      const heading = document.createElement("h4");
+      heading.textContent = "ADDRESS TRANSACTION HISTORY";
+      container.appendChild(heading);
+
+      const count = document.createElement("p");
+      count.id = "address-history-count";
+      count.textContent = currentAddressHistory.length.toLocaleString("en-US") + " transaksi dimuat";
+      container.appendChild(count);
+
+      const list = document.createElement("div");
+      list.id = "address-history-list";
+      container.appendChild(list);
+
+      if (result.historyError) {
+        addResultRow(container, "History Status", "Unable to retrieve history: " + result.historyError);
+        return;
+      }
+      if (!result.history.length) {
+        addResultRow(container, "History", "No transaction history returned by API.");
+        return;
+      }
+      result.history.forEach((tx, idx) => list.appendChild(createAddressTransactionItem(tx, idx + 1)));
+      if (currentAddressHasMore) {
+        const btn = createActionButton("LOAD MORE TRANSACTIONS", () => loadMoreAddressTransactions(btn));
+        btn.style.marginTop = "12px";
+        container.appendChild(btn);
+      }
+    }
+
+    function displaySearchResult(result) {
+      const container = elements.searchResult;
+      if (!container) return;
+      container.hidden = false;
+      container.replaceChildren();
+
+      const heading = document.createElement("h3");
+      heading.textContent = "SEARCH RESULT // " + result.type;
+      container.appendChild(heading);
+
+      if (result.type === "BLOCK") renderBlockInspector(container, result);
+      else if (result.type === "TRANSACTION") renderTransactionInspector(container, result.data);
+      else if (result.type === "ADDRESS") renderAddressInspector(container, result);
+    }
+
+    /* =====================================================
+       10. MEMPOOL MONITOR & ANALYTICS
+    ===================================================== */
+    function setMempoolStatus(msg, color = "#39ff9c") {
+      const el = document.getElementById("mempool-status");
+      if (!el) return;
+      el.textContent = msg;
+      el.style.color = color;
+    }
+
+    function createMetricCard(label, value) {
+      const card = document.createElement("div");
+      card.className = "metric-card";
+      const p = document.createElement("p");
+      p.className = "metric-label";
+      p.textContent = label;
+      const strong = document.createElement("strong");
+      strong.textContent = value;
+      card.appendChild(p);
+      card.appendChild(strong);
+      return card;
+    }
+
+    function renderMempoolStats(data) {
+      const container = document.getElementById("mempool-metrics");
+      if (!container || !data) return;
+      container.replaceChildren();
+
+      const count = Number(data.count);
+      const vsize = Number(data.vsize);
+      const totalFee = Number(data.total_fee);
+
+      container.appendChild(createMetricCard("UNCONFIRMED TRANSACTIONS", Number.isFinite(count) ? count.toLocaleString("en-US") : "Unavailable"));
+      container.appendChild(createMetricCard("MEMPOOL VIRTUAL SIZE", Number.isFinite(vsize) ? (vsize / 1e6).toFixed(2) + " MB" : "Unavailable"));
+      container.appendChild(createMetricCard("MEMPOOL VIRTUAL BYTES", Number.isFinite(vsize) ? vsize.toLocaleString("en-US") + " vB" : "Unavailable"));
+      container.appendChild(createMetricCard("REPORTED TOTAL FEES", Number.isFinite(totalFee) ? (totalFee / 1e8).toFixed(8) + " BTC" : "Unavailable"));
+    }
+
+    function renderMempoolFees(data) {
+      const container = document.getElementById("mempool-fees");
+      if (!container || !data) return;
+      container.replaceChildren();
+
+      [
+        { label: "HIGH PRIORITY", key: "fastestFee", desc: "Next block target", color: "#ff6262" },
+        { label: "MEDIUM PRIORITY", key: "halfHourFee", desc: "Approximately 30 minutes", color: "#f7931a" },
+        { label: "LOW PRIORITY", key: "hourFee", desc: "Approximately 60 minutes", color: "#39ff9c" }
+      ].forEach(level => {
+        const card = document.createElement("div");
+        card.className = "fee-card";
+        card.style.borderColor = level.color;
+
+        const title = document.createElement("p");
+        title.textContent = level.label;
+        title.style.color = level.color;
+
+        const val = Number(data[level.key]);
+        const strong = document.createElement("strong");
+        strong.textContent = Number.isFinite(val) ? val.toLocaleString("en-US") + " sat/vB" : "Unavailable";
+
+        const desc = document.createElement("small");
+        desc.textContent = level.desc;
+
+        card.appendChild(title);
+        card.appendChild(strong);
+        card.appendChild(desc);
+        container.appendChild(card);
+      });
+    }
+
+    function renderRecentMempoolTransactions(txs) {
+      const container = document.getElementById("mempool-recent");
+      if (!container) return;
+      container.replaceChildren();
+
+      if (!Array.isArray(txs) || !txs.length) {
+        const empty = document.createElement("p");
+        empty.className = "analytics-text";
+        empty.textContent = "No recent unconfirmed transactions available.";
+        container.appendChild(empty);
+        return;
+      }
+
+      txs.slice(0, MEMPOOL_RECENT_LIMIT).forEach((tx, idx) => {
+        const card = document.createElement("div");
+        card.className = "detail-card";
+
+        const head = document.createElement("p");
+        head.textContent = "TRANSACTION #" + (idx + 1);
+        head.style.color = "#39ff9c";
+        head.style.fontWeight = "800";
+
+        const txidLine = document.createElement("p");
+        txidLine.textContent = "TXID: ";
+        txidLine.appendChild(createTransactionButton(tx.txid));
+
+        const fee = Number(tx.fee);
+        const vsize = Number(tx.vsize);
+        const value = Number(tx.value);
+        const feeRate = Number.isFinite(fee) && Number.isFinite(vsize) && vsize > 0 ? fee / vsize : null;
+
+        card.appendChild(head);
+        card.appendChild(txidLine);
+        addResultRow(card, "Fee Rate", feeRate === null ? "Unavailable" : feeRate.toFixed(2) + " sat/vB");
+        addResultRow(card, "Virtual Size", Number.isFinite(vsize) ? vsize.toLocaleString("en-US") + " vB" : "Unavailable");
+        addResultRow(card, "Transaction Value", Number.isFinite(value) ? formatBTC(value) : "Unavailable");
+
+        const st = document.createElement("p");
+        st.textContent = "Status: UNCONFIRMED";
+        st.style.color = "#f7931a";
+        card.appendChild(st);
+
+        container.appendChild(card);
+      });
+    }
+
+    function createAnalyticsHeading(text) {
+      const h = document.createElement("h3");
+      h.className = "sub-heading";
+      h.textContent = text;
+      return h;
+    }
+
+    function createAnalyticsText(text) {
+      const p = document.createElement("p");
+      p.className = "analytics-text";
+      p.textContent = text;
+      return p;
+    }
+
+    function renderEmptyMempoolAnalytics() {
+      const dist = document.getElementById("mempool-fee-distribution");
+      const dens = document.getElementById("mempool-density");
+      const press = document.getElementById("mempool-fee-pressure");
+      const act = document.getElementById("mempool-activity");
+      if (dist) dist.replaceChildren(createAnalyticsHeading("FEE RATE DISTRIBUTION"), createAnalyticsText("Menunggu data histogram mempool..."));
+      if (dens) dens.replaceChildren(createAnalyticsHeading("MEMPOOL DENSITY"), createAnalyticsText("Menunggu statistik mempool..."));
+      if (press) press.replaceChildren(createAnalyticsHeading("FEE PRESSURE"), createAnalyticsText("Menunggu estimasi fee..."));
+      if (act) act.replaceChildren(createAnalyticsHeading("MEMPOOL ACTIVITY"), createAnalyticsText("Mengumpulkan sampel aktivitas pertama..."));
+    }
+
+    function renderFeeRateDistribution(data) {
+      const container = document.getElementById("mempool-fee-distribution");
+      if (!container) return;
+      container.replaceChildren(createAnalyticsHeading("FEE RATE DISTRIBUTION"));
+
+      const histogram = Array.isArray(data.fee_histogram) ? data.fee_histogram : [];
+      if (!histogram.length) {
+        container.appendChild(createAnalyticsText("Fee histogram tidak tersedia dari API."));
+        return;
+      }
+
+      const buckets = [
+        { label: "≥ 1 sat/vB", test: r => r >= 1, vsize: 0 },
+        { label: "0.5 – 1 sat/vB", test: r => r >= 0.5 && r < 1, vsize: 0 },
+        { label: "0.2 – 0.5 sat/vB", test: r => r >= 0.2 && r < 0.5, vsize: 0 },
+        { label: "> 0.1 – 0.2 sat/vB", test: r => r > 0.1 && r < 0.2, vsize: 0 },
+        { label: "≤ 0.1 sat/vB", test: r => r <= 0.1, vsize: 0 }
+      ];
+
+      let totalVsize = 0;
+      histogram.forEach(entry => {
+        if (!Array.isArray(entry) || entry.length < 2) return;
+        const rate = Number(entry[0]);
+        const vsize = Number(entry[1]);
+        if (!Number.isFinite(rate) || !Number.isFinite(vsize) || vsize < 0) return;
+        totalVsize += vsize;
+        const b = buckets.find(item => item.test(rate));
+        if (b) b.vsize += vsize;
+      });
+
+      const maxVsize = Math.max(1, ...buckets.map(b => b.vsize));
+      buckets.forEach(b => {
+        const row = document.createElement("div");
+        row.className = "hist-row";
+
+        const label = document.createElement("div");
+        label.className = "hist-label";
+        const name = document.createElement("span");
+        name.textContent = b.label;
+        const amt = document.createElement("span");
+        amt.style.color = "#39ff9c";
+        const pct = totalVsize > 0 ? (b.vsize / totalVsize * 100).toFixed(2) : "0.00";
+        amt.textContent = `${(b.vsize / 1e6).toFixed(2)} MB | ${pct}%`;
+        label.appendChild(name);
+        label.appendChild(amt);
+
+        const track = document.createElement("div");
+        track.className = "hist-track";
+        const bar = document.createElement("div");
+        bar.className = "hist-bar";
+        bar.style.width = ((b.vsize / maxVsize) * 100) + "%";
+        track.appendChild(bar);
+
+        row.appendChild(label);
+        row.appendChild(track);
+        container.appendChild(row);
+      });
+
+      container.appendChild(createAnalyticsText("Distribusi dihitung dari virtual size (vB) yang dilaporkan API, bukan jumlah transaksi. Total histogram: " + (totalVsize / 1e6).toFixed(2) + " MB."));
+    }
+
+    function renderMempoolDensity(data) {
+      const container = document.getElementById("mempool-density");
+      if (!container) return;
+      container.replaceChildren(createAnalyticsHeading("MEMPOOL DENSITY"));
+
+      const count = Number(data.count);
+      const vsize = Number(data.vsize);
+      const totalFee = Number(data.total_fee);
+
+      const grid = document.createElement("div");
+      grid.className = "mempool-grid";
+      grid.appendChild(createMetricCard("TRANSACTION COUNT", Number.isFinite(count) ? count.toLocaleString("en-US") : "Unavailable"));
+      grid.appendChild(createMetricCard("TOTAL VIRTUAL SIZE", Number.isFinite(vsize) ? (vsize / 1e6).toFixed(2) + " MB" : "Unavailable"));
+      grid.appendChild(createMetricCard("AVG VIRTUAL SIZE / TX", Number.isFinite(count) && Number.isFinite(vsize) && count > 0 ? (vsize / count).toFixed(2) + " vB" : "Unavailable"));
+      grid.appendChild(createMetricCard("REPORTED TOTAL FEES", Number.isFinite(totalFee) ? (totalFee / 1e8).toFixed(8) + " BTC" : "Unavailable"));
+      container.appendChild(grid);
+    }
+
+    function renderFeePressure(data) {
+      const container = document.getElementById("mempool-fee-pressure");
+      if (!container) return;
+      container.replaceChildren(createAnalyticsHeading("FEE PRESSURE"));
+
+      const fastest = Number(data.fastestFee);
+      const halfHour = Number(data.halfHourFee);
+      const hour = Number(data.hourFee);
+
+      let cls = "UNAVAILABLE", exp = "Estimasi fee tidak tersedia.", color = "#82988a";
+      if (Number.isFinite(fastest) && fastest >= 0) {
+        if (fastest <= 2) { cls = "LOW"; exp = "Estimasi fee prioritas tinggi saat ini relatif rendah."; color = "#39ff9c"; }
+        else if (fastest <= 10) { cls = "MODERATE"; exp = "Tekanan fee saat ini dalam kategori sedang."; color = "#f7931a"; }
+        else if (fastest <= 30) { cls = "HIGH"; exp = "Tekanan fee saat ini meningkat."; color = "#ff9a45"; }
+        else { cls = "VERY HIGH"; exp = "Tekanan fee saat ini sangat tinggi."; color = "#ff6262"; }
+      }
+
+      const banner = document.createElement("div");
+      banner.className = "pressure-banner";
+      banner.style.borderColor = color;
+      const lbl = document.createElement("span");
+      lbl.className = "eyebrow";
+      lbl.textContent = "CURRENT FEE PRESSURE";
+      const val = document.createElement("strong");
+      val.textContent = cls;
+      val.style.color = color;
+      banner.appendChild(lbl);
+      banner.appendChild(val);
+      banner.appendChild(createAnalyticsText(exp));
+      container.appendChild(banner);
+
+      const grid = document.createElement("div");
+      grid.className = "mempool-fees-grid";
+      [["FASTEST FEE", fastest], ["HALF-HOUR FEE", halfHour], ["ONE-HOUR FEE", hour]].forEach(([t, f]) => {
+        grid.appendChild(createMetricCard(t, Number.isFinite(f) ? f.toLocaleString("en-US") + " sat/vB" : "Unavailable"));
+      });
+      container.appendChild(grid);
+    }
+
+    function recordMempoolActivity(data) {
+      const count = Number(data.count);
+      const vsize = Number(data.vsize);
+      if (!Number.isFinite(count) || !Number.isFinite(vsize) || count < 0 || vsize < 0) return;
+
+      const now = Date.now();
+      const last = mempoolActivitySamples[mempoolActivitySamples.length - 1];
+      if (last && now - last.time < 5000) return;
+
+      mempoolActivitySamples.push({ time: now, count, vsize });
+      if (mempoolActivitySamples.length > MEMPOOL_ACTIVITY_LIMIT) mempoolActivitySamples.shift();
+      renderMempoolActivity();
+    }
+
+    function createActivityChart(samples, key, label, unit) {
+      const wrap = document.createElement("div");
+      wrap.className = "chart-wrapper";
+
+      const head = document.createElement("p");
+      head.textContent = label;
+      head.style.cssText = "color:#39ff9c;font-family:var(--mono);font-size:12px;margin:0 0 8px;";
+      wrap.appendChild(head);
+
+      if (samples.length < 2) {
+        wrap.appendChild(createAnalyticsText("Menunggu sampel berikutnya (~20 detik)."));
+        return wrap;
+      }
+
+      const values = samples.map(s => s[key]);
+      const minV = Math.min(...values);
+      const maxV = Math.max(...values);
+      const range = Math.max(1, maxV - minV);
+      const W = 700, H = 150, PAD = 12;
+
+      const pts = values.map((v, i) => ({
+        x: PAD + (i / Math.max(1, values.length - 1)) * (W - PAD * 2),
+        y: H - PAD - ((v - minV) / range) * (H - PAD * 2)
+      }));
+
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      svg.setAttribute("preserveAspectRatio", "none");
+
+      const poly = document.createElementNS(ns, "polyline");
+      poly.setAttribute("points", pts.map(p => `${p.x},${p.y}`).join(" "));
+      poly.setAttribute("fill", "none");
+      poly.setAttribute("stroke", "#39ff9c");
+      poly.setAttribute("stroke-width", "2");
+      poly.setAttribute("stroke-linejoin", "round");
+      poly.setAttribute("stroke-linecap", "round");
+      svg.appendChild(poly);
+
+      const latest = pts[pts.length - 1];
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", latest.x);
+      dot.setAttribute("cy", latest.y);
+      dot.setAttribute("r", "4");
+      dot.setAttribute("fill", "#ffffff");
+      svg.appendChild(dot);
+
+      wrap.appendChild(svg);
+      wrap.appendChild(createAnalyticsText(
+        `MIN: ${minV.toLocaleString("en-US")} ${unit} | MAX: ${maxV.toLocaleString("en-US")} ${unit} | CURRENT: ${values[values.length - 1].toLocaleString("en-US")} ${unit}`
+      ));
+      return wrap;
+    }
+
+    function renderMempoolActivity() {
+      const container = document.getElementById("mempool-activity");
+      if (!container) return;
+      container.replaceChildren(createAnalyticsHeading("MEMPOOL ACTIVITY"));
+
+      const samples = mempoolActivitySamples;
+      container.appendChild(createAnalyticsText(`Samples collected: ${samples.length} / ${MEMPOOL_ACTIVITY_LIMIT} (interval ~20 detik).`));
+      if (!samples.length) return;
+
+      container.appendChild(createActivityChart(samples, "count", "UNCONFIRMED TRANSACTION COUNT", "transactions"));
+      container.appendChild(createActivityChart(samples, "vsize", "MEMPOOL VIRTUAL SIZE", "vB"));
+    }
+
+    async function loadMempoolData() {
+      if (mempoolRefreshing) return;
+      mempoolRefreshing = true;
+      if (elements.mempoolRefreshBtn) elements.mempoolRefreshBtn.classList.add("is-spinning");
+
+      if (!mempoolHasGoodData) {
+        setMempoolStatus("UPDATING MEMPOOL DATA...", "#f7931a");
+      }
+
+      try {
+        const feesEndpoints = [API_ENDPOINTS[0], FEES_FALLBACK_ENDPOINT];
+        const [statsRes, feesRes, recentRes] = await Promise.allSettled([
+          apiJson("/mempool"),
+          apiJson("/v1/fees/recommended", feesEndpoints),
+          apiJson("/mempool/recent")
+        ]);
+
+        let ok = 0;
+        let statsData = null, feesData = null, recentData = null;
+
+        if (statsRes.status === "fulfilled") {
+          statsData = statsRes.value;
+          renderMempoolStats(statsData);
+          renderFeeRateDistribution(statsData);
+          renderMempoolDensity(statsData);
+          recordMempoolActivity(statsData);
+          ok++;
+          mempoolHasGoodData = true;
+        }
+        if (feesRes.status === "fulfilled") {
+          feesData = feesRes.value;
+          renderMempoolFees(feesData);
+          renderFeePressure(feesData);
+          ok++;
+          mempoolHasGoodData = true;
+        }
+        if (recentRes.status === "fulfilled") {
+          recentData = recentRes.value;
+          renderRecentMempoolTransactions(recentData);
+          ok++;
+          mempoolHasGoodData = true;
+        }
+
+        if (statsData || feesData) {
+          saveCache(CACHE_KEY_MEMPOOL, { stats: statsData, fees: feesData, recent: recentData });
+        }
+
+        if (ok === 3) {
+          setMempoolStatus("CONNECTED | MEMPOOL DATA LIVE | " + formatApiMetadata(lastSuccessfulApiMetadata), "#39ff9c");
+        } else if (ok > 0) {
+          setMempoolStatus("PARTIAL DATA | SOME ENDPOINTS UNAVAILABLE | " + formatApiMetadata(lastSuccessfulApiMetadata), "#f7931a");
+        } else if (mempoolHasGoodData) {
+          setMempoolStatus("STALE | REFRESH FAILED | LAST GOOD DATA RETAINED", "#f7931a");
+        } else {
+          setMempoolStatus("ERROR | UNABLE TO LOAD MEMPOOL DATA", "#ff6262");
+        }
+      } catch (error) {
+        setMempoolStatus(
+          mempoolHasGoodData ? "STALE | " + error.message : "ERROR | " + error.message,
+          mempoolHasGoodData ? "#f7931a" : "#ff6262"
+        );
+      } finally {
+        mempoolRefreshing = false;
+        if (elements.mempoolRefreshBtn) elements.mempoolRefreshBtn.classList.remove("is-spinning");
+      }
+    }
+
+    /* =====================================================
+       11. BITCOIN HALVING RADAR (REUSES BLOCK HEIGHT)
+    ===================================================== */
+    function updateHalvingRadar(height) {
+      const halvingInterval = 210000;
+      const genesisSubsidy = 50;
+
+      const elStatus = document.getElementById("halving-status");
+      const elCurrent = document.getElementById("halving-current");
+      const elRemaining = document.getElementById("halving-remaining");
+      const elPercent = document.getElementById("halving-percent");
+      const elTime = document.getElementById("halving-time");
+      const elProgress = document.getElementById("halving-progress-bar");
+      const elTarget = document.getElementById("halving-target");
+      const elSubsidy = document.getElementById("halving-next-subsidy");
+
+      if (!elCurrent || !Number.isSafeInteger(height) || height < 0) return;
+
+      const nextHalving = (Math.floor(height / halvingInterval) + 1) * halvingInterval;
+      const remaining = Math.max(0, nextHalving - height);
+      const progress = Math.min(100, ((height % halvingInterval) / halvingInterval) * 100);
+      const nextSubsidy = genesisSubsidy / Math.pow(2, nextHalving / halvingInterval);
+      const estMs = remaining * 10 * 60 * 1000;
+      const years = Math.floor(estMs / (365.25 * 24 * 60 * 60 * 1000));
+      const days = Math.floor((estMs % (365.25 * 24 * 60 * 60 * 1000)) / (24 * 60 * 60 * 1000));
+
+      elCurrent.textContent = height.toLocaleString("en-US");
+      if (elRemaining) elRemaining.textContent = remaining.toLocaleString("en-US");
+      if (elPercent) elPercent.textContent = progress.toFixed(4) + "%";
+      if (elTime) elTime.textContent = `${years}Y ${days}D`;
+      if (elProgress) elProgress.style.width = progress + "%";
+      if (elTarget) elTarget.textContent = nextHalving.toLocaleString("en-US");
+      if (elSubsidy) elSubsidy.textContent = nextSubsidy.toFixed(8) + " BTC";
+      if (elStatus) elStatus.textContent = "LIVE BLOCK DATA";
+    }
+
+    /* =====================================================
+       12. ACTIVE NAV HIGHLIGHT ON SCROLL
+    ===================================================== */
+    function initializeScrollSpy() {
+      const sections = ["top", "explorer", "halving-radar", "blocks", "mempool-monitor", "about"]
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+      const navLinks = document.querySelectorAll(".desktop-navigation a, .mobile-bottom-nav a");
+      if (!sections.length || !navLinks.length || !("IntersectionObserver" in window)) return;
+
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          const id = "#" + entry.target.id;
+          navLinks.forEach(link => {
+            link.classList.toggle("active", link.getAttribute("href") === id);
+          });
+        });
+      }, { rootMargin: "-25% 0px -65% 0px", threshold: 0 });
+
+      sections.forEach(sec => observer.observe(sec));
+    }
+
+    /* =====================================================
+       13. EVENT LISTENERS & SMART POLLING
+    ===================================================== */
+    if (elements.searchForm) {
+      elements.searchForm.addEventListener("submit", e => {
+        e.preventDefault();
+        searchBlockchain(elements.searchInput.value);
+      });
+    }
+
+    if (elements.refreshButton) {
+      elements.refreshButton.addEventListener("click", loadBlockchainData);
+    }
+
+    if (elements.mempoolRefreshBtn) {
+      elements.mempoolRefreshBtn.addEventListener("click", loadMempoolData);
+    }
+
+    function hydrateFromCache() {
+      const cachedBlocks = readCache(CACHE_KEY_BLOCKS);
+      if (Array.isArray(cachedBlocks) && cachedBlocks.length) {
+        applyBlocksData(cachedBlocks);
+      }
+
+      const cachedMempool = readCache(CACHE_KEY_MEMPOOL);
+      if (cachedMempool) {
+        if (cachedMempool.stats) {
+          renderMempoolStats(cachedMempool.stats);
+          renderFeeRateDistribution(cachedMempool.stats);
+          renderMempoolDensity(cachedMempool.stats);
+          mempoolHasGoodData = true;
+        }
+        if (cachedMempool.fees) {
+          renderMempoolFees(cachedMempool.fees);
+          renderFeePressure(cachedMempool.fees);
+          mempoolHasGoodData = true;
+        }
+        if (Array.isArray(cachedMempool.recent)) {
+          renderRecentMempoolTransactions(cachedMempool.recent);
+        }
+      }
+    }
+
+    function initializeTerminal() {
+      initializeMatrix();
+      initializeScrollSpy();
+      renderEmptyMempoolAnalytics();
+
+      if (elements.currentYear) {
+        elements.currentYear.textContent = new Date().getFullYear();
+      }
+
+      // Instant first paint from localStorage cache, then live update
+      hydrateFromCache();
+      loadBlockchainData();
+      loadMempoolData();
+
+      // Pause polling when tab is hidden to save CPU & Cloudflare Worker quota
+      window.setInterval(() => {
+        if (!document.hidden) loadBlockchainData();
+      }, REFRESH_INTERVAL);
+
+      window.setInterval(() => {
+        if (!document.hidden) loadMempoolData();
+      }, MEMPOOL_REFRESH_INTERVAL);
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          loadBlockchainData();
+          loadMempoolData();
+        }
+      });
+    }
+
+    initializeTerminal();
+  </script>
 </body>
 </html>
